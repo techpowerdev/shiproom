@@ -1,0 +1,51 @@
+# สารบัญเอกสาร
+
+## Product
+- [PRD](product/PRD.md): เป้าหมาย ขอบเขต และตารางฟีเจอร์
+- [User Flows](product/USER-FLOWS.md): เส้นทางผู้ใช้และกรณีผิดพลาด
+- [Functional Spec](product/FUNCTIONAL-SPEC.md): กติการ่วม สถานะ และสิทธิ์
+- [Glossary](product/GLOSSARY.md): คำศัพท์ (มีเมื่อจำเป็น)
+
+## Architecture
+- [Architecture](architecture/ARCHITECTURE.md): ภาพรวมระบบ
+- [Database Schema](architecture/DATABASE-SCHEMA.md): ตารางและความสัมพันธ์
+- [API Spec](architecture/API-SPEC.md): มาตรฐาน API
+- [Security](architecture/SECURITY.md): ความเสี่ยงและการป้องกัน
+- [ADR](architecture/adr/): การตัดสินใจสำคัญและเหตุผล
+
+## Design
+- [UI Wireframes](design/UI-WIREFRAMES.md): โครงหน้าจอ
+- [Design System](design/DESIGN-SYSTEM.md): สี ฟอนต์ และ component
+
+## Features
+- [วิธีใช้และรายการฟีเจอร์](features/README.md)
+
+## Delivery
+- [Implementation Plan](delivery/IMPLEMENTATION-PLAN.md): ลำดับงาน
+- [Test Plan](delivery/TEST-PLAN.md): แผนทดสอบ
+- [Changelog](delivery/CHANGELOG.md): มีอะไรใหม่ (มีเมื่อจำเป็น)
+
+## Operations (เมื่อเปิดใช้จริง)
+- [Deployment](operations/DEPLOYMENT.md): deploy และ rollback
+- [Runbook](operations/RUNBOOK.md): แก้ปัญหาและกู้ข้อมูล
+
+## กติกาของเอกสาร
+
+- **เรื่องหนึ่งอยู่ที่เดียว** ที่อื่นใช้ลิงก์ ไม่คัดลอก
+- **ไฟล์กลางเก็บภาพรวมและกติการ่วม** รายละเอียดของฟีเจอร์อยู่ใน `features/`
+- **เอกสารต้องตรงกับระบบปัจจุบัน** แก้ของเดิมได้เลย เพราะ Git เก็บประวัติให้แล้ว
+- **เหตุผลของการตัดสินใจใหญ่** เก็บใน ADR
+- **ไฟล์ยาวเกินราว 400 บรรทัด** ให้แยกตามฟีเจอร์
+
+## รหัสอ้างอิง
+
+| รหัส | คืออะไร | อยู่ที่ |
+|---|---|---|
+| `FR-01` | ฟีเจอร์หรือความต้องการหลัก | PRD |
+| `NFR-01` | ข้อกำหนดด้านคุณภาพ | PRD |
+| `BR-01` | กติกาธุรกิจที่ใช้ร่วมกัน | Functional Spec |
+| `UF-01` | เส้นทางผู้ใช้ | User Flows |
+| `AC-1` | เกณฑ์ยอมรับ นับใหม่ในแต่ละสเปก | `spec.md` |
+| `ADR-0001` | การตัดสินใจ | `architecture/adr/` |
+
+อ้าง AC จากไฟล์อื่นด้วยที่อยู่สเปก เช่น `board/001 AC-1` และห้ามนำรหัสที่ยกเลิกแล้วกลับมาใช้
