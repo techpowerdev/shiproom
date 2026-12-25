@@ -1,17 +1,19 @@
 # สารบัญเอกสาร
 
+สถานะ: ทั้งชุดเป็น Draft รอเจ้าของโปรเจกต์ตรวจ ข้อที่ยังไม่สรุปเขียนกำกับว่า **ข้อเสนอ รอเจ้าของโปรเจกต์ยืนยัน** และรวมไว้ใน [PRD ข้อ 8](product/PRD.md#8-คำถามที่ยังไม่มีคำตอบ)
+
 ## Product
 - [PRD](product/PRD.md): เป้าหมาย ขอบเขต และตารางฟีเจอร์
 - [User Flows](product/USER-FLOWS.md): เส้นทางผู้ใช้และกรณีผิดพลาด
 - [Functional Spec](product/FUNCTIONAL-SPEC.md): กติการ่วม สถานะ และสิทธิ์
-- [Glossary](product/GLOSSARY.md): คำศัพท์ (มีเมื่อจำเป็น)
+- [Glossary](product/GLOSSARY.md): คำศัพท์และชื่อในโค้ด
 
 ## Architecture
 - [Architecture](architecture/ARCHITECTURE.md): ภาพรวมระบบ
 - [Database Schema](architecture/DATABASE-SCHEMA.md): ตารางและความสัมพันธ์
 - [API Spec](architecture/API-SPEC.md): มาตรฐาน API
 - [Security](architecture/SECURITY.md): ความเสี่ยงและการป้องกัน
-- [ADR](architecture/adr/): การตัดสินใจสำคัญและเหตุผล
+- ADR: [0001 Tech stack](architecture/adr/0001-tech-stack.md), [0002 แยกข้อมูลองค์กร](architecture/adr/0002-tenant-isolation.md), [0003 ต่อ agent ของตัวเอง](architecture/adr/0003-bring-your-own-agent.md)
 
 ## Design
 - [UI Wireframes](design/UI-WIREFRAMES.md): โครงหน้าจอ
@@ -23,9 +25,9 @@
 ## Delivery
 - [Implementation Plan](delivery/IMPLEMENTATION-PLAN.md): ลำดับงาน
 - [Test Plan](delivery/TEST-PLAN.md): แผนทดสอบ
-- [Changelog](delivery/CHANGELOG.md): มีอะไรใหม่ (มีเมื่อจำเป็น)
+- [Changelog](delivery/CHANGELOG.md): มีอะไรใหม่
 
-## Operations (เมื่อเปิดใช้จริง)
+## Operations (ยังไม่เขียน จะทำในช่วง M4)
 - [Deployment](operations/DEPLOYMENT.md): deploy และ rollback
 - [Runbook](operations/RUNBOOK.md): แก้ปัญหาและกู้ข้อมูล
 

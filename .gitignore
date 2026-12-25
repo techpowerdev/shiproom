@@ -12,4 +12,14 @@ Thumbs.db
 # Logs
 *.log
 
-# เพิ่มรายการของ stack ที่เลือก เช่น node_modules/, dist/, __pycache__/
+# Python (scripts/)
+__pycache__/
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Playwright
+test-results/
+playwright-report/

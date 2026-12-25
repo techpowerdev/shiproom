@@ -1,70 +1,169 @@
 # Database Schema
 
-> คำแนะนำ: เมื่อมีโค้ดแล้ว migration คือของจริง ไฟล์นี้เก็บภาพรวมและเหตุผลที่อ่านจาก migration ไม่ได้
+> **ข้อเสนอ รอเจ้าของโปรเจกต์ยืนยัน** ชื่อคอลัมน์เป็นแนวทาง เมื่อมีโค้ดแล้ว migration คือของจริง
 
 ## 1. ความสัมพันธ์
 
+`org_id` อยู่ในทุกตารางยกเว้น `users` และ `sessions` แผนภาพละไว้เพื่อให้อ่านง่าย
+
 ```mermaid
 erDiagram
-  USERS ||--o{ PROJECTS : owns
-  USERS {
-    uuid id PK
-    text email UK
-    timestamp created_at
-  }
-  PROJECTS {
-    uuid id PK
-    uuid owner_id FK
-    text name
-    timestamp created_at
-  }
+  USERS ||--o{ SESSIONS : has
+  USERS ||--o{ MEMBERSHIPS : joins
+  ORGANIZATIONS ||--o{ MEMBERSHIPS : has
+  ORGANIZATIONS ||--o{ INVITES : sends
+  ORGANIZATIONS ||--o{ PROJECTS : owns
+  PROJECTS ||--o{ AGENTS : connects
+  PROJECTS ||--o{ REQUESTS : receives
+  PROJECTS ||--o{ SPRINTS : runs
+  PROJECTS ||--o{ LISTS : parks
+  PROJECTS ||--o{ CARDS : contains
+  REQUESTS |o--o{ CARDS : becomes
+  SPRINTS |o--o{ CARDS : schedules
+  LISTS |o--o{ CARDS : holds
+  CARDS |o--o| CARDS : checks
+  CARDS ||--o{ SUBTASKS : has
+  CARDS ||--o{ QUESTIONS : asks
+  CARDS |o--o{ EVENTS : records
 ```
 
 ## 2. ตาราง
 
-### `projects`
-
-[เก็บอะไร]
-
-| คอลัมน์ | ชนิด | ว่างได้ | หมายเหตุ |
+| ตาราง | เก็บอะไร | คอลัมน์หลัก | กติกาที่ฐานข้อมูลบังคับ |
 |---|---|---|---|
-| `id` | uuid | ไม่ | primary key |
-| `owner_id` | uuid | ไม่ | อ้างถึง `users.id` |
-| `name` | text | ไม่ | [ความยาวสูงสุด] |
+| `users` | คนที่ล็อกอิน | `email`, `name`, `google_sub` | `google_sub` ไม่ซ้ำ |
+| `sessions` | การล็อกอินที่ยังใช้ได้ | `token_hash`, `user_id`, `expires_at` | เก็บเฉพาะค่าแฮช |
+| `organizations` | เจ้าของข้อมูล | `name`, `time_zone` | – |
+| `memberships` | ใครอยู่องค์กรไหน | `user_id`, `role` | หนึ่งแถวต่อคนต่อองค์กร |
+| `invites` | ลิงก์เชิญ | `token_hash`, `expires_at`, `used_at` | เก็บเฉพาะค่าแฮช |
+| `projects` | บอร์ด | `name`, `key`, `last_card_no`, `approve_subtasks_first` | `key` ไม่ซ้ำในองค์กร |
+| `agents` | AI ที่ต่อเข้ามา | `project_id`, `name`, `token_hash`, `revoked_at` | หนึ่ง agent ต่อหนึ่งโปรเจกต์ |
+| `requests` | คำขอ | `title`, `detail`, `status` | – |
+| `sprints` | รอบงาน | `name`, `goal`, `starts_on`, `ends_on`, `status` | รันได้ทีละหนึ่ง (BR-09) |
+| `lists` | ที่พักงาน | `name` | – |
+| `cards` | งาน | ดูด้านล่าง | อยู่ในสปรินต์หรือลิสต์ได้อย่างเดียว |
+| `subtasks` | งานย่อย | `title`, `done_by`, `done_at`, `approved_at` | – |
+| `questions` | คำถามและคำตอบ | `text`, `answer`, `answered_by` | – |
+| `events` | ประวัติ | `actor_kind`, `actor_id`, `actor_name`, `action`, `detail`, `at` | แอปเพิ่มได้อย่างเดียว แก้หรือลบไม่ได้ (BR-08) |
 
-**Index:** `(owner_id, created_at)` ใช้แสดงรายการโปรเจกต์ของผู้ใช้
+`sessions` และ `invites` เพิ่มจากแผนฉบับแรกที่มี 12 ตาราง เพราะการล็อกอินและลิงก์เชิญต้องใช้
+
+### ตารางที่มีกติกามากที่สุด
+
+ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา
 
 ```sql
-CREATE TABLE users (
-  id UUID PRIMARY KEY,
-  email VARCHAR(320) NOT NULL UNIQUE,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE organizations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL
 );
 
 CREATE TABLE projects (
-  id UUID PRIMARY KEY,
-  owner_id UUID NOT NULL REFERENCES users (id),
-  name VARCHAR(200) NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  org_id uuid NOT NULL REFERENCES organizations (id),
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  key text NOT NULL,
+  last_card_no integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, id),
+  UNIQUE (org_id, key)
 );
 
-CREATE INDEX idx_projects_owner_created ON projects (owner_id, created_at);
+CREATE TABLE sprints (
+  org_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  status text NOT NULL DEFAULT 'planned'
+    CHECK (status IN ('planned', 'running', 'done')),
+  PRIMARY KEY (org_id, project_id, id),
+  FOREIGN KEY (org_id, project_id) REFERENCES projects (org_id, id)
+);
+-- BR-09: รันได้ทีละสปรินต์ต่อโปรเจกต์
+CREATE UNIQUE INDEX one_running_sprint
+  ON sprints (org_id, project_id) WHERE status = 'running';
+
+CREATE TABLE lists (
+  org_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  PRIMARY KEY (org_id, project_id, id),
+  FOREIGN KEY (org_id, project_id) REFERENCES projects (org_id, id)
+);
+
+CREATE TABLE cards (
+  org_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  number integer NOT NULL,
+  type text NOT NULL CHECK (type IN ('build', 'qa', 'general')),
+  status text NOT NULL DEFAULT 'todo'
+    CHECK (status IN ('todo', 'in_progress', 'review', 'done')),
+  sprint_id uuid,
+  list_id uuid,
+  checks_card_id uuid,
+  assignee_kind text CHECK (assignee_kind IN ('user', 'agent')),
+  assignee_id uuid,
+  position double precision NOT NULL,
+  tokens_reported bigint NOT NULL DEFAULT 0,
+  returned_count integer NOT NULL DEFAULT 0,
+  deleted_at timestamptz,
+  PRIMARY KEY (org_id, project_id, id),
+  UNIQUE (org_id, project_id, number),
+  FOREIGN KEY (org_id, project_id) REFERENCES projects (org_id, id),
+  FOREIGN KEY (org_id, project_id, sprint_id)
+    REFERENCES sprints (org_id, project_id, id),
+  FOREIGN KEY (org_id, project_id, list_id)
+    REFERENCES lists (org_id, project_id, id),
+  FOREIGN KEY (org_id, project_id, checks_card_id)
+    REFERENCES cards (org_id, project_id, id),
+  CHECK (sprint_id IS NULL OR list_id IS NULL),
+  CHECK (checks_card_id IS NULL OR type = 'qa'),
+  CHECK (type <> 'qa' OR status <> 'review'),
+  CHECK ((assignee_kind IS NULL) = (assignee_id IS NULL))
+);
+-- งานสร้างหนึ่งใบมีการ์ด QA ได้ใบเดียว
+CREATE UNIQUE INDEX one_qa_per_build
+  ON cards (org_id, project_id, checks_card_id) WHERE deleted_at IS NULL;
+-- ใช้เปิดบอร์ดและหางานถัดไป
+CREATE INDEX cards_by_sprint
+  ON cards (org_id, project_id, sprint_id, status, position);
 ```
 
-## 3. ข้อตกลง
+ทำไม key มี `org_id` และ `project_id` ทุกชั้น: การตรวจ foreign key ของ Postgres ไม่ผ่าน RLS ถ้าอ้างด้วย `id` อย่างเดียว การ์ดอาจชี้ไปสปรินต์ขององค์กรอื่นได้
+
+## 3. การแยกข้อมูลลูกค้า
+
+```sql
+ALTER TABLE cards ENABLE ROW LEVEL SECURITY;
+CREATE POLICY cards_same_org ON cards
+  USING (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
+  WITH CHECK (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+```
+
+- ทุกตารางที่มี `org_id` ใช้กฎแบบเดียวกัน (`organizations` เทียบกับ `id` ของตัวเอง) และทุกคำสั่งตั้ง `app.org_id` ภายใน transaction เท่านั้น ถ้าลืมตั้งจะได้ศูนย์แถว ไม่ใช่ข้อมูลของทุกคน
+- แอปใช้บัญชี `shiproom_app` ซึ่งไม่ใช่เจ้าของตารางและไม่มี `BYPASSRLS` ส่วน migration ใช้ `shiproom_migrate`
+- ตอนที่ยังไม่รู้องค์กร มีทางเข้าได้แค่ 3 ฟังก์ชัน `SECURITY DEFINER` ที่คืนข้อมูลเท่าที่จำเป็น: องค์กรของผู้ใช้ที่ล็อกอิน, คำเชิญจากค่าแฮช, agent จากค่าแฮช
+- มีเทสต์ตรวจว่าทุกตารางที่มี `org_id` เปิด RLS แล้ว ตารางใหม่ที่ลืมจะทำให้ CI ไม่ผ่าน
+
+## 4. ข้อตกลง
 
 - **การตั้งชื่อ:** ตารางเป็นพหูพจน์ ใช้ `snake_case`
-- **เวลา:** [เก็บเป็น UTC]
-- **การแยกข้อมูลลูกค้า:** [เช่น ทุกตารางมี `workspace_id` และตรวจทุก query]
+- **เวลา:** `timestamptz` เก็บเป็น UTC วันของสปรินต์เป็น `date` ตามเขตเวลาขององค์กร
+- **รหัสการ์ด:** รวมจาก `projects.key` และ `cards.number` เพิ่ม `last_card_no` ใน transaction เดียวกับการสร้างการ์ด เลขที่ลบแล้วไม่นำกลับมาใช้
 
-## 4. Migration
+## 5. Migration
 
+- เขียนเป็นไฟล์ SQL เรียงเลข เพื่อให้อ่านกฎ RLS ได้ตรงๆ
 - ไฟล์ที่ใช้งานไปแล้วห้ามแก้ ให้สร้างใหม่
-- เปลี่ยนแบบไม่กระทบของเดิม: เพิ่มของใหม่ ย้ายข้อมูล แล้วค่อยลบของเก่าในรอบถัดไป
+- เพิ่มของใหม่ ย้ายข้อมูล แล้วค่อยลบของเก่าในรอบถัดไป เพื่อให้ย้อนแอปได้โดยไม่ต้องย้อนฐานข้อมูล
 - ทุก migration ต้องบอกวิธีย้อนกลับ หรือบอกว่าย้อนไม่ได้
 
-## 5. การลบและการเก็บข้อมูล
+## 6. การลบและการเก็บข้อมูล
+
+ข้อเสนอ รอเจ้าของโปรเจกต์ยืนยัน
 
 | ข้อมูล | เก็บนานเท่าไร | ลบอย่างไร |
 |---|---|---|
-| [...] | [...] | [...] |
+| การ์ด คำขอ โปรเจกต์ที่ลบ | 30 วัน | ซ่อนทันที แล้วลบถาวรโดยงานรายวัน |
+| ประวัติ | ตามอายุโปรเจกต์ | ไปพร้อมโปรเจกต์ |
+| Session | 30 วันนับจากใช้ล่าสุด | งานรายวัน |
+| คำเชิญ | 7 วัน | งานรายวัน |
+| องค์กร | 30 วันหลังเจ้าของสั่งลบ | ลบทุกตารางที่มี `org_id` นั้น ส่วนข้อมูลสำรองหมดอายุเอง |
