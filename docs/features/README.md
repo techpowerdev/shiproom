@@ -1,5 +1,18 @@
 # Features
 
+| ฟีเจอร์ | รหัส | ช่วง |
+|---|---|---|
+| [accounts](accounts/README.md) | FR-01 | M1 |
+| [board](board/README.md) | FR-02 | M2 |
+| [qa](qa/README.md) | FR-03 | M2 |
+| [sprints](sprints/README.md) | FR-04 | M2 |
+| [agent-mcp](agent-mcp/README.md) | FR-05 | M3 |
+| [questions](questions/README.md) | FR-06 | M3 |
+| [requests](requests/README.md) | FR-07 | M3 |
+| [dashboard](dashboard/README.md) | FR-08 | M4 |
+
+สเปกย่อยเขียนก่อนเริ่มทำแต่ละตัว ไม่เขียนล่วงหน้าทั้งหมด เพราะสิ่งที่เรียนรู้จากช่วงก่อนจะเปลี่ยนช่วงถัดไป
+
 โครงสร้างมีสองชั้น
 
 ```
@@ -15,8 +28,8 @@ features/
 ## เพิ่มฟีเจอร์ใหญ่
 
 ```bash
-cp -R docs/features/_template docs/features/board
-mv docs/features/board/spec-name docs/features/board/001-move-cards
+cp -R docs/features/_template docs/features/<feature>
+mv docs/features/<feature>/spec-name docs/features/<feature>/001-<spec>
 ```
 
 แล้วเพิ่มหนึ่งแถวในตารางฟีเจอร์ของ [PRD](../product/PRD.md)
@@ -24,14 +37,14 @@ mv docs/features/board/spec-name docs/features/board/001-move-cards
 ## เพิ่มสเปกในฟีเจอร์เดิม
 
 ```bash
-cp -R docs/features/_template/spec-name docs/features/board/002-card-history
+cp -R docs/features/_template/spec-name docs/features/board/002-<spec>
 ```
 
 แล้วเพิ่มหนึ่งแถวใน `README.md` ของฟีเจอร์นั้น
 
 ## ลำดับงาน
 
-1. เขียน `spec.md` แล้วให้เจ้าของงานตรวจจนเป็น `Approved`
+1. เขียน `spec.md` แล้วเปิด PR ฉบับร่างให้เจ้าของโปรเจกต์ตรวจจนเป็น `Approved` ดู[ระดับความเสี่ยง](../../AGENTS.md#ระดับความเสี่ยง)
 2. เขียน `design.md` และ `tasks.md` ถ้างานใหญ่พอ
 3. เขียนโค้ดและเทสต์
 4. อัปเดตไฟล์กลางเฉพาะส่วนที่กระทบทั้งระบบ

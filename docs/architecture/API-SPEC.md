@@ -1,25 +1,27 @@
 # API Spec
 
-> คำแนะนำ: ไฟล์นี้เก็บมาตรฐานร่วมและรายการ endpoint ส่วน input และ output ของแต่ละตัวอยู่ใน `design.md` หรือไฟล์ OpenAPI
+> **ข้อเสนอ รอเจ้าของโปรเจกต์ยืนยัน** input และ output ของแต่ละตัวอยู่ใน `design.md` ของสเปก
+
+หน้าเว็บและ agent ใช้กติกาชุดเดียวกันในโค้ด จึงไม่มีฝั่งใดหลวมกว่าอีกฝั่ง v1 ยังไม่เปิด API ให้บุคคลภายนอก
 
 ## 1. มาตรฐาน
 
-- **ที่อยู่หลัก:** `[BASE_URL]/v1`
+- **ที่อยู่หลัก:** `/api/v1` บนโดเมนเดียวกับหน้าเว็บ
 - **รูปแบบข้อมูล:** JSON, UTF-8, เวลาเป็น ISO 8601
-- **ยืนยันตัวตน:** [เช่น `Authorization: Bearer <token>`]
-- **แบ่งหน้า:** `?limit=50&cursor=...` ตอบกลับพร้อม `next_cursor`
-- **จำกัดความถี่:** [จำนวนครั้งต่อนาที] เกินแล้วตอบ `429` พร้อม `Retry-After`
-- **กันคำสั่งซ้ำ:** คำสั่งที่สร้างข้อมูลรับ `Idempotency-Key`
-- **เปลี่ยนเวอร์ชัน:** [เมื่อไรถือว่ากระทบผู้ใช้เดิม และแจ้งล่วงหน้านานเท่าไร]
+- **ยืนยันตัวตน:** เว็บใช้คุกกี้ล็อกอิน, MCP ใช้ `Authorization: Bearer <agent token>`
+- **แบ่งหน้า:** `?limit=50&cursor=...` ตอบกลับพร้อม `next_cursor` ใช้กับประวัติและการ์ดที่เสร็จแล้ว
+- **จำกัดความถี่:** 300 ครั้งต่อนาทีต่อผู้ใช้, 120 ครั้งต่อนาทีต่อ agent, 1,000 ครั้งต่อนาทีต่อองค์กร เกินแล้วตอบ `429` พร้อม `Retry-After`
+- **กันคำสั่งซ้ำ:** คำสั่งที่สร้างข้อมูลรับ `Idempotency-Key` ผลเดิมเก็บไว้ 24 ชั่วโมง ส่วนการติ๊กระบุค่าปลายทาง (`done: true`) ส่งซ้ำได้โดยไม่เปลี่ยนผล เครื่องมือ MCP ที่สร้างข้อมูล (`add_subtasks`, `ask_question`, `fail_qa`, `plan_request`) รับ `request_key` แบบเดียวกัน และ `next_action` ที่ส่งซ้ำได้การ์ดที่ทำค้างใบเดิม (BR-14)
+- **เปลี่ยนเวอร์ชัน:** หน้าเว็บมากับเซิร์ฟเวอร์ จึงเปลี่ยนพร้อมกันได้ ส่วนเครื่องมือ MCP เพิ่มได้ แต่ห้ามเปลี่ยนชื่อหรือลบโดยไม่แจ้งผู้ใช้ล่วงหน้า 30 วัน
 
 ## 2. ข้อผิดพลาด
 
 ```json
 {
   "error": {
-    "code": "VALIDATION_FAILED",
-    "message": "ข้อความที่คนอ่านเข้าใจ",
-    "details": [{ "field": "name", "issue": "required" }],
+    "code": "RULE_REJECTED",
+    "message": "CAFE-7 ยังเสร็จไม่ได้ ต้องให้การ์ด QA CAFE-8 ผ่านก่อน",
+    "details": [{ "rule": "BR-03", "card": "CAFE-7" }],
     "request_id": "req_123"
   }
 }
@@ -29,20 +31,65 @@
 |---|---|---|
 | 400 | `VALIDATION_FAILED` | ข้อมูลไม่ถูกต้อง |
 | 401 | `UNAUTHENTICATED` | ยังไม่ได้ยืนยันตัวตน |
-| 403 | `FORBIDDEN` | ไม่มีสิทธิ์ |
-| 404 | `NOT_FOUND` | ไม่พบ หรือไม่มีสิทธิ์รู้ว่ามีอยู่ |
+| 403 | `FORBIDDEN` | อยู่ในองค์กรนี้ แต่บทบาททำสิ่งนี้ไม่ได้ |
+| 404 | `NOT_FOUND` | ไม่พบ หรือเป็นขององค์กรอื่น ตอบเหมือนกันเสมอ |
 | 409 | `CONFLICT` | ข้อมูลถูกแก้ไปแล้ว |
+| 422 | `RULE_REJECTED` | ผิดกติกา BR ข้อที่ระบุใน `details` |
 | 429 | `RATE_LIMITED` | เรียกถี่เกินไป |
 | 500 | `INTERNAL` | ระบบผิดพลาด |
 
+ใน MCP ข้อผิดพลาดเดียวกันคืนเป็นผลของเครื่องมือที่มี `isError` พร้อมข้อความเดียวกัน เพื่อให้ agent อ่านแล้วรู้ว่าต้องทำอะไรต่อ
+
 ## 3. รายการ endpoint
+
+`:org` และ `:project` เป็น id
 
 | Method | Path | ทำอะไร | สิทธิ์ | สเปก |
 |---|---|---|---|---|
-| POST | `/projects` | สร้างโปรเจกต์ | สมาชิก | `[feature]/001` |
+| GET | `/api/v1/auth/google` | เริ่มล็อกอิน | ทุกคน | `accounts/001` |
+| GET | `/api/v1/auth/google/callback` | รับผลล็อกอิน | ทุกคน | `accounts/001` |
+| POST | `/api/v1/auth/sign-out` | ออกจากระบบ | ล็อกอินแล้ว | `accounts/001` |
+| GET | `/api/v1/me` | ข้อมูลตัวเองและองค์กรที่อยู่ | ล็อกอินแล้ว | `accounts/001` |
+| POST | `/api/v1/orgs` | สร้างองค์กร | อีเมลที่อนุญาต | `accounts/001` |
+| POST | `/api/v1/orgs/:org/invites` | สร้างลิงก์เชิญ | เจ้าของ | `accounts/002` |
+| POST | `/api/v1/invites/accept` | รับคำเชิญ | ล็อกอินแล้ว | `accounts/002` |
+| DELETE | `/api/v1/orgs/:org/members/:user` | เอาสมาชิกออก | เจ้าของ | `accounts/002` |
+| POST | `/api/v1/orgs/:org/projects` | สร้างโปรเจกต์ | เจ้าของ | `board/001` |
+| GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ดทั้งใบ | สมาชิก | `board/001` |
+| GET | `/api/v1/orgs/:org/projects/:project/cards/:no/events` | ประวัติการ์ด | สมาชิก | `board/003` |
+| POST | `/api/v1/orgs/:org/projects/:project/actions/:name` | ทำหนึ่งคำสั่ง | ตามคำสั่ง | ตามตารางล่าง |
+| GET | `/api/v1/orgs/:org/projects/:project/live` | อัปเดตสด (SSE) | สมาชิก | `board/004` |
+| GET | `/api/v1/orgs/:org/dashboard` | ภาพรวมทุกโปรเจกต์ | สมาชิก | `dashboard/001` |
+| POST | `/api/v1/orgs/:org/projects/:project/agents` | เพิ่ม agent คืน token ครั้งเดียว | เจ้าของ | `agent-mcp/001` |
+| DELETE | `/api/v1/orgs/:org/projects/:project/agents/:agent` | เอา agent ออก | เจ้าของ | `agent-mcp/001` |
+| POST | `/mcp` | เครื่องมือของ agent | token ของ agent | `agent-mcp/` |
+| GET | `/healthz` | ตรวจว่าระบบทำงาน | ทุกคน | M0 |
 
-## 4. Webhook และเครื่องมือภายนอก (ถ้ามี)
+### คำสั่งของ `actions/:name`
 
-| ชื่อ | เกิดเมื่อ | ข้อมูลที่ส่ง | การส่งซ้ำและลายเซ็น |
+| กลุ่ม | คำสั่ง | สิทธิ์ | กติกา | สเปก |
+|---|---|---|---|---|
+| การ์ด | `create_card`, `update_card`, `delete_card`, `restore_card`, `move_cards` | สมาชิก | BR-08, BR-11 | `board/001`, `board/002` |
+| งานย่อย | `add_subtasks`, `remove_subtask`, `tick_subtask`, `finish_card` | สมาชิก | BR-01, BR-02 | `board/002` |
+| QA | `add_qa_card`, `pass_qa`, `fail_qa` | สมาชิก | BR-03 ถึง BR-06 | `qa/001`, `qa/002` |
+| สปรินต์ | `create_sprint`, `update_sprint`, `delete_sprint`, `reorder_sprint`, `start_sprint`, `complete_sprint` | สมาชิก | BR-09, BR-10 | `sprints/001`, `sprints/002` |
+| ลิสต์ | `create_list`, `delete_list` | สมาชิก | – | `sprints/003` |
+| คำขอ | `create_request`, `delete_request`, `send_request_to_agent`, `plan_request` | สมาชิก | BR-12 | `requests/001` |
+| คำถาม | `answer_question`, `approve_subtasks` | สมาชิก | BR-16, BR-17 | `questions/001`, `questions/002` |
+| โปรเจกต์ | `update_project` | เจ้าของ | BR-17 | `board/001` |
+
+## 4. เครื่องมือ MCP
+
+Token ผูกกับโปรเจกต์เดียว จึงไม่มีเครื่องมือใดรับรหัสองค์กรหรือโปรเจกต์
+
+| เครื่องมือ | ทำอะไร | กติกา | สเปก |
 |---|---|---|---|
-| [...] | [...] | [...] | [...] |
+| `next_action` | รับงานถัดไป หรือบอกให้รอพร้อมเหตุผล | BR-07, BR-13, BR-14 | `agent-mcp/002` |
+| `check_ready` | ถามว่าการ์ดนี้ทำได้หรือยัง | BR-15 | `agent-mcp/002` |
+| `get_card`, `list_sprint` | อ่านการ์ดและสปรินต์ที่กำลังรัน | – | `agent-mcp/002` |
+| `add_subtasks`, `tick_subtask`, `finish_card` | แตกงาน ติ๊ก และปิดงาน พร้อมรายงาน token | BR-01, BR-02, BR-17 | `agent-mcp/003` |
+| `pass_qa`, `fail_qa` | ให้ผลการตรวจ | BR-05 ถึง BR-07 | `agent-mcp/003` |
+| `ask_question` | ถามคนบนการ์ด | BR-16 | `questions/001` |
+| `list_requests`, `plan_request` | รับคำขอและแตกเป็นการ์ด | BR-12 | `requests/001` |
+
+ไม่มีเครื่องมือสำหรับลบ ย้าย มอบหมาย หรือเริ่มสปรินต์ เพราะ agent ไม่มีสิทธิ์เหล่านั้น
