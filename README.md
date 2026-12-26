@@ -31,6 +31,6 @@ npm run db:local   # สร้างฐานข้อมูล แล้วค�
 npm run dev        # เปิด http://localhost:3000
 ```
 
-ถ้าบัญชีผู้ดูแล Postgres ไม่ใช่ `postgres` กับรหัส `test` ให้ตั้ง `LOCAL_ADMIN_DATABASE_URL` ก่อนรัน `db:local` และ `npm test` ส่วน `npm test` ลบและสร้างฐานข้อมูลที่ชื่อขึ้นต้นด้วย `shiproom_test` ใหม่ทุกครั้ง
+ถ้าบัญชีผู้ดูแล Postgres ไม่ใช่ `postgres` กับรหัส `test` ให้แก้ `LOCAL_ADMIN_DATABASE_URL` ใน `.env` ก่อน ส่วน `npm test` ลบและสร้างฐานข้อมูลที่ชื่อขึ้นต้นด้วย `shiproom_test` ใหม่ทุกครั้ง
 
 คำสั่งทั้งหมดอยู่ใน [AGENTS.md](AGENTS.md#คำสั่ง)

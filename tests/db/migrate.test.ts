@@ -69,8 +69,11 @@ test("รันพร้อมกันสองที่ได้ผลคร�
   expect(results.flat()).toEqual(["0001_one.sql"]);
 });
 
-test("คำสั่งเตรียมฐานข้อมูลในเครื่องไม่ยอมแตะเครื่องอื่น", async () => {
-  await expect(
-    prepareLocalDatabase("postgres://u:p@db.example.com/postgres", "shiproom_dev", { reset: true }),
-  ).rejects.toThrow("ในเครื่องเท่านั้น");
+test.each([
+  "postgres://u:p@db.example.com/postgres",
+  "postgres://u:p@localhost/postgres?host=db.example.com",
+])("คำสั่งเตรียมฐานข้อมูลในเครื่องไม่ยอมต่อ %s", async (url) => {
+  await expect(prepareLocalDatabase(url, "shiproom_test_migrate", { reset: true })).rejects.toThrow(
+    "ในเครื่องเท่านั้น",
+  );
 });

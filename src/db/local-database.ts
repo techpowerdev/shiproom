@@ -38,7 +38,8 @@ export async function prepareLocalDatabase(
   { reset }: { reset: boolean },
 ): Promise<LocalDatabase> {
   const url = new URL(adminUrl);
-  if (!LOCAL_HOSTS.includes(url.hostname)) {
+  // ค่าท้าย URL เช่น ?host= เปลี่ยนเครื่องปลายทางได้ จึงไม่รับเลย
+  if (!LOCAL_HOSTS.includes(url.hostname) || url.search) {
     throw new Error("คำสั่งนี้ใช้กับ Postgres ในเครื่องเท่านั้น");
   }
 
