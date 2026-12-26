@@ -29,9 +29,18 @@
    ```
 4. **Render:** New > Blueprint เลือก repo นี้และกิ่ง `develop` Render จะอ่าน [`render.yaml`](../../render.yaml)
 5. ใส่ `MIGRATION_DATABASE_URL` เป็นที่อยู่ที่แก้แล้วจากข้อ 3, `DATABASE_URL` เป็นที่อยู่เดียวกันแต่ใช้ชื่อ `shiproom_app` กับรหัสที่ใส่แทน `CHANGE_ME_APP` และ `APP_URL` เป็นที่อยู่ `https://...onrender.com` ของบริการ ถ้าที่อยู่จริงต่างจากที่ใส่ ให้แก้ใน Environment แล้ว deploy ใหม่
-6. เปิด `<APP_URL>/healthz` ต้องเห็น `{"status":"ok"}`
+6. **Google:** ทำตามหัวข้อ [ตั้งค่าล็อกอินด้วย Google](#ตั้งค่าล็อกอินด้วย-google) ก่อน เพราะเซิร์ฟเวอร์ไม่เริ่มถ้ายังไม่มีค่า
+7. เปิด `<APP_URL>/healthz` ต้องเห็น `{"status":"ok"}`
 
 เซิร์ฟเวอร์ไม่ยอมเริ่มถ้า `DATABASE_URL` เป็นบัญชีที่ข้าม RLS ได้หรือเป็นเจ้าของตาราง ถ้าบริการสร้างไว้ก่อนมีตัวแปรนี้ ต้องเพิ่มเองใน Environment เพราะ Render ไม่ถามซ้ำ
+
+### ตั้งค่าล็อกอินด้วย Google
+
+1. เปิด [Google Cloud Console](https://console.cloud.google.com/) สร้างโปรเจกต์ แล้วตั้งหน้าขอความยินยอม (Google Auth Platform) เป็นแบบ External ขอแค่ `openid`, `email` และ `profile` ระหว่างที่ยังเป็นสถานะ Testing ให้เพิ่มอีเมลที่จะใช้ลองเป็น test user
+2. สร้าง OAuth client ชนิด Web application ใส่ Authorized redirect URI เป็น `<APP_URL>/api/v1/auth/google/callback` ให้ตรงทุกตัวอักษร
+3. ใน Environment ของ Render ใส่ `GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET` จากข้อ 2 และ `ALLOWED_OWNER_EMAILS` เป็นอีเมลที่สร้างองค์กรได้ คั่นด้วยจุลภาค
+
+`CLIENT_IP_HEADER` มากับ `render.yaml` ห้ามเปลี่ยนเป็น `X-Forwarded-For` เพราะผู้เรียกใส่ค่าเองได้ ถ้าย้ายผู้ให้บริการหรือเปลี่ยน proxy ต้องหาค่าใหม่ ไม่อย่างนั้นการจำกัดความถี่จะถูกเลี่ยงได้
 
 **Migration บน staging:** รันท้ายขั้น build ถ้าไม่ผ่าน Render จะไม่ deploy และรุ่นเดิมทำงานต่อ รุ่นเดิมจึงต้องใช้กับโครงใหม่ได้เสมอ ตามกติกาเพิ่มก่อนลบทีหลัง
 

@@ -4,6 +4,7 @@ import pg from "pg";
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 import { assertSafeRole } from "../../src/db/assert-safe-role.ts";
 import { LOCAL_ADMIN_URL } from "../../src/db/local-database.ts";
+import { TEST_ENV } from "../support/app.ts";
 
 const { appUrl, migrateUrl } = inject("database");
 const admin = new pg.Client({ connectionString: LOCAL_ADMIN_URL });
@@ -57,7 +58,7 @@ test.each([
 
 test("AC-17 เซิร์ฟเวอร์ปิดตัวเมื่อบัญชีผิด", async () => {
   const server = spawn(process.execPath, ["src/server/main.ts"], {
-    env: { APP_ENV: "test", APP_URL: "http://localhost", PORT: "3199", DATABASE_URL: migrateUrl },
+    env: { ...TEST_ENV, PORT: "3199", DATABASE_URL: migrateUrl },
   });
   let stderr = "";
   server.stderr.on("data", (chunk) => {

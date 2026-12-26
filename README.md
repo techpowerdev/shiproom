@@ -28,6 +28,7 @@ docker run -d --name shiproom-db -e POSTGRES_PASSWORD=test -p 5432:5432 postgres
 npm ci
 cp .env.example .env
 npm run db:local   # สร้างฐานข้อมูล แล้วคัดลอกค่าที่แสดงไปใส่ใน .env
+                   # เติม GOOGLE_CLIENT_ID และ GOOGLE_CLIENT_SECRET ใน .env ด้วย
 npm run dev        # เปิด http://localhost:3000
 ```
 

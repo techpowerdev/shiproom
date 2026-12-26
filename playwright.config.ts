@@ -13,6 +13,13 @@ export default defineConfig({
   webServer: {
     command: "node --env-file-if-exists=.env tests/support/e2e-server.ts",
     url: `http://localhost:${PORT}/healthz`,
-    env: { APP_ENV: "test", APP_URL: `http://localhost:${PORT}`, PORT: String(PORT) },
+    env: {
+      APP_ENV: "test",
+      APP_URL: `http://localhost:${PORT}`,
+      PORT: String(PORT),
+      // ยังไม่มีเทสต์ที่ล็อกอินผ่านหน้าจอ ค่าจึงมีไว้ให้เซิร์ฟเวอร์เริ่มได้เท่านั้น
+      GOOGLE_CLIENT_ID: "test-client",
+      GOOGLE_CLIENT_SECRET: "test-secret",
+    },
   },
 });
