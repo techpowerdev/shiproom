@@ -4,7 +4,7 @@
 
 ## แนวทาง
 
-- กติกาการเปลี่ยนสถานะเป็นฟังก์ชันล้วนใน `src/domain/cards.ts` รับการ์ดกับสิ่งที่ทำ คืนการ์ดใหม่และรายการประวัติ หรือเหตุผลที่ปฏิเสธ เพื่อให้ MCP ใช้ชุดเดียวกัน
+- กติกาการเปลี่ยนสถานะเป็นฟังก์ชันล้วนใน `src/domain/card-rules.ts` รับการ์ดกับสิ่งที่ทำ คืนสถานะใหม่หรือเหตุผลที่ปฏิเสธ ส่วนการบันทึกและประวัติอยู่ใน `src/db` MCP ใช้ชุดเดียวกันทั้งสองชั้น
 - ทุกคำสั่งเริ่มด้วยลำดับเดียวกัน: ตั้ง `lock_timeout`, ล็อกแถวโปรเจกต์, ตรวจในคำสั่งใหม่ว่าผู้ทำยังเป็นสมาชิก (AC-23), แล้วจึงอ่านการ์ด คำสั่งในโปรเจกต์เดียวกันจึงเข้าทีละคำขอ และติ๊กสองข้อสุดท้ายพร้อมกันได้ผลถูก (AC-6) `create_card` เดิมใช้ลำดับนี้ด้วย
 
 ## หน้าจอ
@@ -32,7 +32,7 @@ Migration ใหม่ เลขถัดจากไฟล์ล่าสุด
 | `subtask_requests` | `org_id`, `project_id`, `card_id`, `key`, `hash`, `created_at` | PK `(org_id, project_id, card_id, key)`, FK คู่กับ `cards` จำคีย์ของ `add_subtasks` ไว้ตามอายุการ์ดแม้งานย่อยถูกลบ แฮชมาจากผู้ส่งและ `titles` ที่ปรับรูปแบบแล้ว แอปได้แค่ `SELECT` และ `INSERT` |
 
 - ตารางใหม่ทั้งสองเปิด RLS กฎเดิม
-- Index เพิ่ม: `cards (org_id, assignee_user_id)` เฉพาะแถวที่มีผู้รับผิดชอบ, `cards (org_id, project_id, done_at, number)` เฉพาะที่เสร็จ และ `subtasks (done_by)` เพื่อให้การเอาสมาชิกออกและลบบัญชีไม่ต้องอ่านทั้งตาราง
+- Index เพิ่ม: `cards (org_id, assignee_user_id)` เฉพาะแถวที่มีผู้รับผิดชอบ, `cards (org_id, project_id, done_at, number)` เฉพาะที่เสร็จ, `cards (org_id, project_id, position, number)` เฉพาะที่ยังไม่เสร็จและไม่ถูกลบ, `cards (org_id, project_id, deleted_at, number)` เฉพาะที่ลบ และ `subtasks (done_by)` เพื่อให้การเอาสมาชิกออกและลบบัญชีไม่ต้องอ่านทั้งตาราง
 - **สิทธิ์ `UPDATE` ของแอป:** `cards` (`title`, `detail`, `assignee_user_id`, `version`, `status`, `position`, `returned_count`, `done_at`, `deleted_at`) และ `subtasks` (`done_by`, `done_at`) เท่านั้น ลบแถวได้เฉพาะ `subtasks` เทสต์เดิมที่ลอง `UPDATE cards SET title` เปลี่ยนไปลองคอลัมน์ที่ยังห้าม เช่น `number`
 - แยก `assignee_user_id` แทน `assignee_kind` กับ `assignee_id` ใน DATABASE-SCHEMA เพื่อให้มี foreign key จริง สเปกของ agent เพิ่ม `assignee_agent_id` และ `CHECK` ว่ามีได้อย่างเดียว
 - `position` ใช้ค่ากลางระหว่างเพื่อนบ้าน เมื่อช่องว่างแคบเกินให้เรียงเลขใหม่ทั้งช่องใน transaction เดียวกัน (AC-10)

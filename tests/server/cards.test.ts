@@ -596,6 +596,21 @@ test("ช่องเสร็จแบ่งหน้าจนครบโด�
   expect(await readAllDone()).toMatchObject({ sizes: [50], total: 50 });
 });
 
+test("การ์ดที่ย้ายเข้าออกช่องเสร็จระหว่างอ่านบอร์ด อยู่ช่องเดียวเสมอและไม่หาย (AC-17)", async () => {
+  await seed(1, { type: "general" });
+  let isMoving = true;
+  const moves = (async () => {
+    for (let i = 0; i < 40; i++) await move([1], i % 2 === 0 ? "done" : "in_progress");
+    isMoving = false;
+  })();
+  while (isMoving) {
+    const { cards, done } = await board();
+    expect(cards.map(({ number }) => number)).toEqual([1]);
+    expect(done.total).toBe(cards[0]?.status === "done" ? 1 : 0);
+  }
+  await moves;
+});
+
 test("cursor ผิดได้ 400 และใช้ cursor ของโปรเจกต์อื่นไม่เห็นข้อมูลของโปรเจกต์นั้น (AC-17, AC-19)", async () => {
   const encode = (text: string) => Buffer.from(text).toString("base64url");
   for (const query of [
@@ -779,6 +794,28 @@ test("งานย่อยของการ์ดอื่น โปรเจ�
     }
   });
   expect(await snapshot(theirOrg)).toEqual(theirsBefore);
+});
+
+test("คนนอกส่งคำสั่งที่ถูกต้องไปที่โปรเจกต์ขององค์กรอื่นไม่ได้ (AC-19)", async () => {
+  await seed(1);
+  const [subtask] = await addSubtasks(1, ["ก"]);
+  const stranger = await signIn(pool);
+  const theirOrg = await newOrgId(pool, stranger);
+  const from = new Browser(app, ORIGIN).as(stranger);
+  await expectUnchanged(async () => {
+    for (const org of [orgId, theirOrg]) {
+      const commands = commandsOn(1, subtask?.id as string);
+      commands.push(["create_card", { title: "แทรก", type: "build" }]);
+      for (const [name, body] of commands) {
+        const response = await act(name, body, { from, org });
+        expect(response.status, name).toBe(404);
+        expect((await problemOf(response)).details, name).toBeUndefined();
+      }
+      for (const path of ["/cards/1", "/cards?status=done", "/cards?deleted=true"]) {
+        expect((await read(path, { from, org })).status, path).toBe(404);
+      }
+    }
+  });
 });
 
 test("เลขการ์ดใน path ที่ผิดชนิดหรือเกินช่วงได้ 404 (AC-19)", async () => {

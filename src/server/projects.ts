@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type pg from "pg";
-import { countDoneCards, listDoneCards, listOpenCards } from "../db/cards.ts";
+import { readBoardCards } from "../db/cards.ts";
 import { createProject, getProject, renameProject } from "../db/projects.ts";
 import { withOrg } from "../db/with-org.ts";
 import { MAX_PROJECTS_PER_ORG, parseProjectKey, parseProjectName } from "../domain/projects.ts";
@@ -55,18 +55,8 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
     const { user } = c.get("session");
     const board = await withOrg(pool, c.req.param("org"), user.id, async (context) => {
       const project = await getProject(context, requireProjectId(c.req.param("project")));
-      const open = await listOpenCards(context, project.id);
-      const done = await listDoneCards(context, project.id, { after: null, limit: CARDS_PER_PAGE });
-      // การ์ดที่เสร็จพอดีระหว่างอ่านสองครั้งต้องไม่โผล่ในสองช่อง
-      const doneNumbers = new Set(done.cards.map(({ number }) => number));
-      return {
-        project,
-        cards: [...open.filter(({ number }) => !doneNumbers.has(number)), ...done.cards],
-        done: {
-          total: await countDoneCards(context, project.id),
-          next_cursor: writeCursor(done.next),
-        },
-      };
+      const { cards, next, doneTotal } = await readBoardCards(context, project.id, CARDS_PER_PAGE);
+      return { project, cards, done: { total: doneTotal, next_cursor: writeCursor(next) } };
     });
     return c.json(board);
   });

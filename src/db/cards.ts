@@ -54,32 +54,6 @@ const CARD = `c.number, c.type, c.title, c.status,
    FROM public.subtasks s
    WHERE s.org_id = c.org_id AND s.project_id = c.project_id AND s.card_id = c.id) AS subtasks`;
 
-/** การ์ดที่ยังไม่เสร็จทุกใบ ตามลำดับในช่อง */
-export async function listOpenCards(
-  { client, orgId }: OrgContext,
-  projectId: string,
-): Promise<Card[]> {
-  const { rows } = await client.query<Card>(
-    `SELECT ${CARD} FROM public.cards c
-     WHERE c.org_id = $1 AND c.project_id = $2 AND c.status <> 'done' AND c.deleted_at IS NULL
-     ORDER BY c.position, c.number`,
-    [orgId, projectId],
-  );
-  return rows;
-}
-
-export async function countDoneCards(
-  { client, orgId }: OrgContext,
-  projectId: string,
-): Promise<number> {
-  const { rows } = await client.query<{ count: number }>(
-    `SELECT count(*)::integer AS count FROM public.cards
-     WHERE org_id = $1 AND project_id = $2 AND done_at IS NOT NULL AND deleted_at IS NULL`,
-    [orgId, projectId],
-  );
-  return rows[0]?.count ?? 0;
-}
-
 /** จุดที่อ่านถึงแล้ว at ละเอียดถึงไมโครวินาที ห้ามแปลงเป็น Date เพราะจะตัดเศษแล้วข้ามการ์ด */
 export type PagePoint = { at: string; number: number };
 export type Page<T> = { cards: T[]; next: PagePoint | null };
@@ -87,6 +61,44 @@ type PageRequest = { after: PagePoint | null; limit: number };
 
 const toText = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+export type BoardCards = Page<Card> & { doneTotal: number };
+
+/**
+ * การ์ดที่ยังไม่เสร็จทุกใบตามลำดับในช่อง ต่อด้วยใบที่เสร็จล่าสุดหน้าแรก
+ * อ่านในคำสั่งเดียว การ์ดที่ย้ายระหว่างนี้จึงไม่หายหรือโผล่สองช่อง
+ */
+export async function readBoardCards(
+  { client, orgId }: OrgContext,
+  projectId: string,
+  doneLimit: number,
+): Promise<BoardCards> {
+  const { rows } = await client.query<Card & { page_at: string | null; done_total: number }>(
+    `SELECT ${CARD}, ${toText("c.done_at")} AS page_at,
+       (SELECT count(*)::integer FROM public.cards
+        WHERE org_id = $1 AND project_id = $2 AND done_at IS NOT NULL AND deleted_at IS NULL
+       ) AS done_total
+     FROM (
+       SELECT * FROM public.cards
+       WHERE org_id = $1 AND project_id = $2 AND status <> 'done' AND deleted_at IS NULL
+       UNION ALL
+       (SELECT * FROM public.cards
+        WHERE org_id = $1 AND project_id = $2 AND done_at IS NOT NULL AND deleted_at IS NULL
+        ORDER BY done_at DESC, number DESC LIMIT $3)
+     ) c
+     ORDER BY c.done_at DESC NULLS FIRST,
+       CASE WHEN c.done_at IS NULL THEN c.position END,
+       CASE WHEN c.done_at IS NULL THEN c.number ELSE -c.number END`,
+    [orgId, projectId, doneLimit + 1],
+  );
+  const open = rows.filter(({ page_at }) => page_at === null);
+  const page = toPage<Card>(rows.slice(open.length), doneLimit);
+  return {
+    cards: [...open.map(toCard<Card>), ...page.cards],
+    next: page.next,
+    doneTotal: rows[0]?.done_total ?? 0,
+  };
+}
 
 /** การ์ดที่เสร็จ จากล่าสุดไปเก่าสุด */
 export const listDoneCards = (context: OrgContext, projectId: string, page: PageRequest) =>
@@ -124,11 +136,21 @@ async function readPage<T extends Card>(
      ORDER BY c.${sortBy} DESC, c.number DESC LIMIT $5`,
     [orgId, projectId, after?.at ?? null, after?.number ?? null, limit + 1],
   );
+  return toPage<T>(rows, limit);
+}
+
+type PageRow<T> = T & { page_at: string | null; done_total?: number };
+
+const toCard = <T extends Card>({ page_at, done_total, ...card }: PageRow<T>) =>
+  card as unknown as T;
+
+/** แถวที่เกิน limit ใช้บอกว่ายังมีหน้าถัดไป */
+function toPage<T extends Card>(rows: PageRow<T>[], limit: number): Page<T> {
   const shown = rows.slice(0, limit);
   const last = rows.length > limit ? shown.at(-1) : undefined;
   return {
-    cards: shown.map(({ page_at, ...card }) => card as unknown as T),
-    next: last ? { at: last.page_at, number: last.number } : null,
+    cards: shown.map(toCard<T>),
+    next: last?.page_at ? { at: last.page_at, number: last.number } : null,
   };
 }
 

@@ -88,7 +88,7 @@ export async function tickSubtask(
   requireAllowed(card, done ? "ticked" : "unticked");
   await client.query(
     `UPDATE public.subtasks
-     SET done_by = CASE WHEN $5 THEN $6::uuid END, done_at = CASE WHEN $5 THEN now() END
+     SET done_by = CASE WHEN $5 THEN $6::uuid END, done_at = CASE WHEN $5 THEN statement_timestamp() END
      WHERE org_id = $1 AND project_id = $2 AND card_id = $3 AND id = $4`,
     [orgId, projectId, card.id, subtaskId, done, userId],
   );

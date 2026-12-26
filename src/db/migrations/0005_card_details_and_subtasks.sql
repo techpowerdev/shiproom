@@ -23,6 +23,11 @@ CREATE INDEX cards_by_assignee ON public.cards (org_id, assignee_user_id)
   WHERE assignee_user_id IS NOT NULL;
 CREATE INDEX cards_by_done_at ON public.cards (org_id, project_id, done_at, number)
   WHERE done_at IS NOT NULL;
+-- การ์ดที่ลบยังอยู่ในตาราง จึงแยก index ไม่ให้การเปิดบอร์ดและนับเพดานช้าลงตามจำนวนที่ลบ
+CREATE INDEX cards_open ON public.cards (org_id, project_id, position, number)
+  WHERE status <> 'done' AND deleted_at IS NULL;
+CREATE INDEX cards_by_deleted_at ON public.cards (org_id, project_id, deleted_at, number)
+  WHERE deleted_at IS NOT NULL;
 
 -- now() คือเวลาที่ transaction เริ่ม คำสั่งที่รอล็อกจึงได้เวลาก่อนคำสั่งที่ทำเสร็จไปแล้ว
 -- และรายการของคำสั่งเดียวกันได้เวลาเท่ากัน ประวัติแก้ภายหลังไม่ได้ จึงต้องถูกตั้งแต่ตอนบันทึก

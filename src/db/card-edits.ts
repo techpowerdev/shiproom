@@ -58,7 +58,7 @@ export async function deleteCard(
   await lockProject(context, projectId);
   const { id } = await findCard(context, projectId, number);
   await client.query(
-    `UPDATE public.cards SET deleted_at = now()
+    `UPDATE public.cards SET deleted_at = statement_timestamp()
      WHERE org_id = $1 AND project_id = $2 AND id = $3`,
     [orgId, projectId, id],
   );
