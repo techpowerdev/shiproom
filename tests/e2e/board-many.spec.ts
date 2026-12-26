@@ -471,9 +471,51 @@ test("บอร์ดอ่านใหม่ช้าหลังย้าย �
   await expect(titles(page, "เสร็จ")).toHaveText(["ซื้อของ"]);
   await expect(heading(page, "เสร็จ 1")).toBeVisible();
   await expect(heading(page, "รอทำ 0")).toBeVisible();
+  const reread = page.waitForResponse("**/projects/*");
   release();
-  await page.waitForLoadState("networkidle");
+  await reread;
+  await page.waitForTimeout(200);
   await expect(heading(page, "เสร็จ 1")).toBeVisible();
+  await expect(heading(page, "รอทำ 0")).toBeVisible();
+});
+
+test("ลากใบเดิมไปแล้วกลับก่อนเซิร์ฟเวอร์ตอบ บอกผลตามที่ย้ายจริง (AC-10)", async ({ page, user }, {
+  project,
+}) => {
+  test.skip(project.name === "phone", "จอเล็กเห็นทีละช่อง");
+  await openBoardWith(user, [{ title: "หนึ่ง" }]);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/actions/move_cards", async (route) => {
+    await held;
+    await route.continue();
+  });
+  for (const name of ["กำลังทำ", "รอทำ"]) {
+    const box = await column(page, name).boundingBox();
+    await liftTo(page, "หนึ่ง", { x: (box?.x ?? 0) + 50, y: (box?.y ?? 0) + 50 });
+    await page.mouse.up();
+    await expect(titles(page, name)).toHaveText(["หนึ่ง"]);
+  }
+  release();
+  await expect(status(page)).toHaveText("ย้ายไปรอทำแล้ว");
+  await expect(titles(page, "รอทำ")).toHaveText(["หนึ่ง"]);
+});
+
+test("คนอื่นย้ายการ์ดระหว่างที่ลากอยู่ บอกผลตามช่องล่าสุด (AC-10)", async ({ page, user }, { project }) => {
+  test.skip(project.name === "phone", "จอเล็กเห็นทีละช่อง");
+  await openBoardWith(user, [{ title: "หนึ่ง" }, { title: "สอง", status: "in_progress" }]);
+  const other = await centerOf(page, "สอง");
+  await liftTo(page, "หนึ่ง", { x: other.x, y: other.y + other.height * 2 });
+  await queryE2eDatabase("UPDATE cards SET status = 'in_progress' WHERE org_id = $1", [
+    orgIdOf(page),
+  ]);
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  await expect(heading(page, "กำลังทำ 2")).toBeVisible();
+  await page.mouse.up();
+  await expect(status(page)).toHaveText("เปลี่ยนลำดับแล้ว");
+  await expect(titles(page, "กำลังทำ")).toHaveText(["สอง", "หนึ่ง"]);
 });
 
 test("เมาส์ปล่อยไปแล้วแต่หน้าเว็บไม่รู้ การ์ดไม่ลอยตามเมาส์และไม่ย้าย", async ({ page, user }) => {
