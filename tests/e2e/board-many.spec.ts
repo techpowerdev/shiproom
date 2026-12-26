@@ -450,3 +450,65 @@ test("เปลี่ยนบัญชีระหว่างที่คำ�
   await expect(titles(page, "รอทำ")).toHaveText(["สาม", "หนึ่ง", "สอง"]);
   expect(sent).toBe(1);
 });
+
+test("บอร์ดอ่านใหม่ช้าหลังย้าย การ์ดและจำนวนไม่เด้งกลับ (AC-10, AC-17)", async ({ page, user }, {
+  project,
+}) => {
+  test.skip(project.name === "phone", "จอเล็กเห็นทีละช่อง");
+  await openBoardWith(user, [{ title: "ซื้อของ", type: "general" }]);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/projects/*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const done = await column(page, "เสร็จ").boundingBox();
+  await liftTo(page, "ซื้อของ", { x: (done?.x ?? 0) + 50, y: (done?.y ?? 0) + 50 });
+  await page.mouse.up();
+  await expect(status(page)).toHaveText("ย้ายไปเสร็จแล้ว");
+  await expect(titles(page, "เสร็จ")).toHaveText(["ซื้อของ"]);
+  await expect(heading(page, "เสร็จ 1")).toBeVisible();
+  await expect(heading(page, "รอทำ 0")).toBeVisible();
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(heading(page, "เสร็จ 1")).toBeVisible();
+});
+
+test("เมาส์ปล่อยไปแล้วแต่หน้าเว็บไม่รู้ การ์ดไม่ลอยตามเมาส์และไม่ย้าย", async ({ page, user }) => {
+  await openBoardWith(user, three);
+  const first = await centerOf(page, "หนึ่ง");
+  await liftTo(page, "สาม", { x: first.x, y: first.y - 10 });
+  await expect(page.locator(".board-ghost")).toBeVisible();
+  await page.evaluate(
+    "document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 0 }))",
+  );
+  await expect(page.locator(".board-ghost")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(titles(page, "รอทำ")).toHaveText(["หนึ่ง", "สอง", "สาม"]);
+});
+
+test("ไปพิมพ์ค้นหาระหว่างรอคำสั่ง focus ไม่ถูกแย่ง และเปลี่ยนใบที่เลือกไม่ได้", async ({ page, user }) => {
+  await openBoardWith(user, three);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/actions/move_cards", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button(page, "เลือก").click();
+  await pick(page, "หนึ่ง").check();
+  await inBar(page, "ย้ายไป การ์ดที่เลือก").click();
+  await inBar(page, "กำลังทำ").click();
+  await expect(bar(page)).toContainText("กำลังทำ");
+  await expect(pick(page, "สอง")).toBeDisabled();
+  const search = page.getByRole("searchbox");
+  await search.fill("ส");
+  release();
+  await expect(status(page)).toHaveText("ย้าย 1 ใบไปกำลังทำแล้ว");
+  await expect(bar(page)).toHaveCount(0);
+  await expect(search).toBeFocused();
+});

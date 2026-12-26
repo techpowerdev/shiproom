@@ -100,6 +100,8 @@ export function useBoardCommand(options: BoardCommandOptions) {
       ),
     drop: (card: Card, target: DropTarget) => {
       const drop = { number: card.number, target, isSaved: false };
+      // คนอื่นอาจย้ายการ์ดไประหว่างที่ลากอยู่
+      const from = cards.find(({ number }) => number === card.number)?.status ?? card.status;
       setDropped((waiting) => [...waiting, drop]);
       return run(
         (commands) => commands.move([card.number], target.status, target.before),
@@ -108,7 +110,7 @@ export function useBoardCommand(options: BoardCommandOptions) {
           setDropped((waiting) =>
             waiting.map((other) => (other === drop ? { ...drop, isSaved: true } : other)),
           );
-          return card.status === target.status
+          return from === target.status
             ? "เปลี่ยนลำดับแล้ว"
             : `ย้ายไป${STATUS_NAMES[target.status]}แล้ว${describeLeft(moved)}`;
         },
