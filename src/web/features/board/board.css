@@ -1,12 +1,3 @@
-.board-bar {
-  min-height: calc(var(--touch-size) + 8px);
-  padding-top: 0;
-}
-
-.board-switch-name {
-  flex: 1;
-}
-
 .board-key-field {
   margin-top: 16px;
 }

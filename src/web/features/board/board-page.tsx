@@ -4,6 +4,7 @@ import { parseProjectKey } from "../../../domain/projects.ts";
 import { getOrg, type Org } from "../../api.ts";
 import { type OrgPageProps, OrgScreen, type Refresh } from "../../components/org-screen.tsx";
 import { PageHeading } from "../../components/page-heading.tsx";
+import { ProjectBar } from "../../components/project-bar.tsx";
 import { NotFound } from "../../components/status.tsx";
 import { Link, navigate } from "../../router.tsx";
 import { AddCardDialog } from "./add-card-dialog.tsx";
@@ -14,7 +15,6 @@ import { CardPanel } from "./card-panel.tsx";
 import { Columns } from "./columns.tsx";
 import { FilterBar } from "./filter-bar.tsx";
 import { useMemberLabels } from "./member-names.ts";
-import { ProjectSwitcher } from "./project-switcher.tsx";
 import { RenameDialog } from "./rename-dialog.tsx";
 import { SelectionBar } from "./selection-bar.tsx";
 import "./board.css";
@@ -40,7 +40,7 @@ export function BoardPage(props: OrgPageProps) {
       load={load}
       loading={<BoardSkeleton />}
       notFoundTitle="ไม่พบโปรเจกต์นี้"
-      subBar={(data) => <ProjectSwitcher org={data?.org} current={data?.board?.project} />}
+      subBar={(data) => <ProjectBar org={data?.org} current={data?.board?.project} page="board" />}
     >
       {({ org, board }, refresh) =>
         board ? (

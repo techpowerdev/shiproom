@@ -4,6 +4,7 @@ import { parseProjectKey } from "../../../domain/projects.ts";
 import { describeError, getOrg, isStillSignedInAs, type Org, type Project } from "../../api.ts";
 import { type OrgPageProps, OrgScreen, type Refresh } from "../../components/org-screen.tsx";
 import { PageHeading } from "../../components/page-heading.tsx";
+import { ProjectBar } from "../../components/project-bar.tsx";
 import { NotFound } from "../../components/status.tsx";
 import { Link } from "../../router.tsx";
 import {
@@ -14,7 +15,6 @@ import {
   STATUS_NAMES,
   TYPE_NAMES,
 } from "./api.ts";
-import { ProjectSwitcher } from "./project-switcher.tsx";
 import "./board.css";
 
 type DeletedList = { cards: DeletedCard[]; next_cursor: string | null };
@@ -39,7 +39,7 @@ export function DeletedCardsPage(props: OrgPageProps) {
       {...props}
       load={load}
       notFoundTitle="ไม่พบโปรเจกต์นี้"
-      subBar={(data) => <ProjectSwitcher org={data?.org} current={data?.project} />}
+      subBar={(data) => <ProjectBar org={data?.org} current={data?.project} />}
     >
       {({ org, project, list }, refresh) =>
         project && list ? (

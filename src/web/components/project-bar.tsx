@@ -1,11 +1,13 @@
-import type { Org, Project } from "../../api.ts";
-import { Menu } from "../../components/menu.tsx";
-import { Link } from "../../router.tsx";
+import type { Org, Project } from "../api.ts";
+import { Link } from "../router.tsx";
+import { Menu } from "./menu.tsx";
+
+type ProjectBarProps = { org?: Org; current?: Project; page?: "board" | "team" };
 
 /** แถวที่สองของแถบบน org ว่างระหว่างโหลด แต่ยังกันที่ไว้ให้หน้าไม่ขยับ */
-export function ProjectSwitcher({ org, current }: { org?: Org; current?: Project }) {
+export function ProjectBar({ org, current, page }: ProjectBarProps) {
   return (
-    <div className="top-bar board-bar">
+    <div className="top-bar project-bar">
       {org && (
         <Menu
           name={current ? `โปรเจกต์ ${current.name} สลับโปรเจกต์` : "เลือกโปรเจกต์"}
@@ -20,7 +22,7 @@ export function ProjectSwitcher({ org, current }: { org?: Org; current?: Project
                   aria-current={id === current?.id ? "page" : undefined}
                 >
                   <span className="code">{key}</span>
-                  <span className="truncate board-switch-name">{name}</span>
+                  <span className="truncate project-switch-name">{name}</span>
                   {id === current?.id && <span aria-hidden="true">✓</span>}
                 </Link>
               </li>
@@ -35,6 +37,22 @@ export function ProjectSwitcher({ org, current }: { org?: Org; current?: Project
             )}
           </ul>
         </Menu>
+      )}
+      {org && current && (
+        <nav className="project-nav" aria-label="หน้าของโปรเจกต์">
+          <Link
+            href={`/o/${org.id}/p/${current.key}`}
+            aria-current={page === "board" ? "page" : undefined}
+          >
+            บอร์ด
+          </Link>
+          <Link
+            href={`/o/${org.id}/p/${current.key}/team`}
+            aria-current={page === "team" ? "page" : undefined}
+          >
+            ทีม
+          </Link>
+        </nav>
       )}
     </div>
   );
