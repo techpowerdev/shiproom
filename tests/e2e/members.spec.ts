@@ -261,6 +261,7 @@ test("เจ้าของเอาสมาชิกออก แล้วล�
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`เอา มานี (${person.email}) ออกจาก ทีมแมว ใช่ไหม`);
   await expect(dialog).toContainText(pending);
+  await expect(dialog).toContainText("การ์ดที่คนนี้ถืออยู่จะไม่มีผู้รับผิดชอบ");
   await expect(dialog.getByRole("button", { name: "ยกเลิก" })).toBeFocused();
   await expectUsable(page);
   await page.keyboard.press("Escape");

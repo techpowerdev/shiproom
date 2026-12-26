@@ -1,9 +1,16 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
-type MenuProps = { label: ReactNode; name: string; className?: string; children: ReactNode };
+type MenuProps = {
+  label: ReactNode;
+  name: string;
+  className?: string;
+  /** ปุ่มข้างในคือรายการให้เลือก กดแล้วปิดแผง */
+  hasActions?: boolean;
+  children: ReactNode;
+};
 
 /** ปุ่มที่เปิดแผงเล็กใต้ปุ่ม ปิดเมื่อกด Esc กดข้างนอก เลือกรายการ หรือ focus ออกไป */
-export function Menu({ label, name, className = "", children }: MenuProps) {
+export function Menu({ label, name, className = "", hasActions, children }: MenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -17,6 +24,8 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // เมนูในกล่องโต้ตอบ ปิดเฉพาะเมนู ไม่ปิดกล่อง
+      event.preventDefault();
       setIsOpen(false);
       button.current?.focus();
     };
@@ -54,7 +63,7 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
           id={panelId}
           className="menu-panel"
           onClick={(event) => {
-            if (!(event.target as Element).closest("a")) return;
+            if (!(event.target as Element).closest(hasActions ? "a, button" : "a")) return;
             setIsOpen(false);
             // หน้าไม่เปลี่ยน จึงไม่มีหัวข้อใหม่มารับ focus
             if (currentPage() === openedAt.current) button.current?.focus();
