@@ -1,0 +1,48 @@
+import { useState } from "react";
+import { safeNextPath } from "../../domain/next-path.ts";
+import type { Me } from "../api.ts";
+import { PageHeading } from "../components/page-heading.tsx";
+import { Link } from "../router.tsx";
+
+// แสดงเฉพาะข้อความที่เตรียมไว้ ไม่แสดงข้อความจาก URL เพราะใครก็แต่งลิงก์ได้
+const FAILED = "เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง";
+const ERRORS = new Map([
+  ["cancelled", "ยังไม่ได้เข้าสู่ระบบ ลองใหม่ได้"],
+  ["expired", "การเข้าสู่ระบบครั้งนั้นใช้ไม่ได้แล้ว หรือเริ่มใหม่ในแท็บอื่น ลองใหม่อีกครั้ง"],
+  ["google_unavailable", "เชื่อมต่อ Google ไม่ได้ รอสักครู่แล้วลองใหม่"],
+  ["email_unverified", "อีเมลนี้ยังไม่ยืนยันกับ Google ยืนยันก่อนแล้วลองใหม่"],
+]);
+
+export function SignInPage({ url, me }: { url: URL; me: Me | null }) {
+  const [isLeaving, setIsLeaving] = useState(false);
+  const next = safeNextPath(url.searchParams.get("next") ?? undefined, url);
+  const error = url.searchParams.get("error");
+
+  return (
+    <main className="narrow">
+      <PageHeading title="ShipRoom" />
+      <p>บอร์ดสปรินต์ของคุณกับ agent</p>
+      {error && (
+        <p role="alert" className="error">
+          {ERRORS.get(error) ?? FAILED}
+        </p>
+      )}
+      <a
+        className="button primary"
+        href={`/api/v1/auth/google?${new URLSearchParams({ next })}`}
+        aria-disabled={isLeaving}
+        onClick={(event) => {
+          if (isLeaving) event.preventDefault();
+          setIsLeaving(true);
+        }}
+      >
+        {isLeaving ? "กำลังไปที่ Google" : "เข้าสู่ระบบด้วย Google"}
+      </a>
+      {me && (
+        <p>
+          คุณยังเข้าสู่ระบบอยู่ในชื่อ {me.user.email} <Link href={next}>ใช้งานต่อ</Link>
+        </p>
+      )}
+    </main>
+  );
+}

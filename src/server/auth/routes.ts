@@ -3,6 +3,7 @@ import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type pg from "pg";
 import { listMemberships, signInWithGoogle } from "../../db/accounts.ts";
+import { safeNextPath } from "../../domain/next-path.ts";
 import type { AppEnv } from "../types.ts";
 import {
   type Google,
@@ -11,7 +12,6 @@ import {
   SignInError,
   type SignInFailure,
 } from "./google.ts";
-import { safeNextPath } from "./next-path.ts";
 import { HOST_COOKIE, newSessionToken, readSessionHash, setSessionCookie } from "./session.ts";
 
 const PENDING_COOKIE = "__Host-sign-in";

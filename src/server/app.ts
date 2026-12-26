@@ -3,13 +3,18 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type pg from "pg";
+import { OrgNotFoundError } from "../db/with-org.ts";
 import { createApi } from "./api.ts";
 import { clientIp } from "./client-ip.ts";
 import type { Config } from "./config.ts";
 import { ApiError, errorResponse } from "./errors.ts";
 import { rejectCrossSite, securityHeaders } from "./request-guards.ts";
 import type { AppEnv } from "./types.ts";
+
+const NOT_FOUND_MESSAGE = "ไม่พบสิ่งที่ขอ";
+const MAX_BODY_BYTES = 64 * 1024;
 
 export type AppDependencies = { config: Config; pool: pg.Pool; webRoot: string };
 
@@ -26,12 +31,20 @@ export function createApp({ config, pool, webRoot }: AppDependencies) {
   app.get("/healthz", (c) => c.json({ status: "ok" }));
 
   app.use(rejectCrossSite(config.appUrl));
+  app.use(
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: () => {
+        throw new ApiError("VALIDATION_FAILED", "ข้อมูลที่ส่งมาใหญ่เกินไป");
+      },
+    }),
+  );
   app.use("/api/*", async (c, next) => {
     c.set("clientIp", clientIp(c, config.clientIpHeader));
     await next();
   });
   app.route("/api/v1", createApi({ config, pool }));
-  app.all("/api/*", (c) => errorResponse(c, "NOT_FOUND", "ไม่พบสิ่งที่ขอ"));
+  app.all("/api/*", (c) => errorResponse(c, "NOT_FOUND", NOT_FOUND_MESSAGE));
 
   app.use(
     "/assets/*",
@@ -51,7 +64,11 @@ export function createApp({ config, pool, webRoot }: AppDependencies) {
   });
 
   app.onError((error, c) => {
-    if (error instanceof ApiError) return errorResponse(c, error.code, error.message);
+    if (error instanceof ApiError) {
+      return errorResponse(c, error.code, error.message, error.details);
+    }
+    // ตอบเหมือน path ที่ไม่มีอยู่ เพื่อไม่บอกว่าองค์กรนั้นมีจริง
+    if (error instanceof OrgNotFoundError) return errorResponse(c, "NOT_FOUND", NOT_FOUND_MESSAGE);
     console.error(
       JSON.stringify({ level: "error", request_id: c.get("requestId"), error: error.stack }),
     );

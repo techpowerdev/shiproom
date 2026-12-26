@@ -1,4 +1,5 @@
 import type { createApp } from "../../src/server/app.ts";
+import type { TestUser } from "./accounts.ts";
 
 export const TEST_IP_HEADER = "x-test-ip";
 let nextIp = 1;
@@ -13,6 +14,12 @@ export class Browser {
   constructor(app: ReturnType<typeof createApp>, origin: string) {
     this.#app = app;
     this.#origin = origin;
+  }
+
+  /** ใช้ session ของผู้ใช้ที่สร้างไว้แล้ว โดยไม่ผ่าน Google */
+  as(user: TestUser): this {
+    this.cookies.set("__Host-session", user.cookie);
+    return this;
   }
 
   async request(pathOrUrl: string, init: RequestInit = {}): Promise<Response> {

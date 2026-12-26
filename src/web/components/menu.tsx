@@ -1,0 +1,59 @@
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+
+type MenuProps = { label: ReactNode; name: string; className?: string; children: ReactNode };
+
+/** ปุ่มที่เปิดแผงเล็กใต้ปุ่ม ปิดเมื่อกด Esc กดข้างนอก เลือกรายการ หรือ focus ออกไป */
+export function Menu({ label, name, className = "", children }: MenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeIfOutside = (event: Event) => {
+      if (!container.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("pointerdown", closeIfOutside);
+    document.addEventListener("focusin", closeIfOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeIfOutside);
+      document.removeEventListener("focusin", closeIfOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className={`menu ${className}`} ref={container}>
+      <button
+        ref={button}
+        type="button"
+        className="menu-button"
+        aria-label={name}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? panelId : undefined}
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        {label}
+      </button>
+      {isOpen && (
+        // biome-ignore lint/a11y: ตัวรับ click แค่ปิดแผงหลังเลือก ลิงก์และปุ่มข้างในใช้คีย์บอร์ดได้เอง
+        <div
+          id={panelId}
+          className="menu-panel"
+          onClick={(event) => {
+            if ((event.target as Element).closest("a")) setIsOpen(false);
+          }}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}

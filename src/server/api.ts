@@ -7,6 +7,7 @@ import { googleRoutes } from "./auth/routes.ts";
 import { clearSessionCookie, requireSession } from "./auth/session.ts";
 import type { Config } from "./config.ts";
 import { ApiError } from "./errors.ts";
+import { orgRoutes } from "./orgs.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -48,6 +49,8 @@ export function createApi({ config, pool }: { config: Config; pool: pg.Pool }) {
       create_org_blocked_by: createOrgBlock(user, config.allowedOwnerEmails),
     });
   });
+
+  api.route("/orgs", orgRoutes({ config, pool }));
 
   return api;
 }

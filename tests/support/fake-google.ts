@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
 
 const KEY_ID = "test-key";
 const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -9,13 +10,15 @@ const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toStrin
 
 export const FAKE_CLIENT = { clientId: "test-client", clientSecret: "test-secret" };
 
+export const FAKE_CHOICE_COOKIE = "fake_google";
+
 export type FakeAccount = { sub: string; email: string; name: string };
 
 /** ผู้ให้บริการ OIDC บนเครื่อง แทน Google ในเทสต์เท่านั้น ห้าม import จาก src */
-export async function startFakeGoogle() {
+export async function startFakeGoogle(port = 0) {
   const keys = newKeys();
   const otherKeys = newKeys();
-  const grants = new Map<string, URLSearchParams>();
+  const grants = new Map<string, { params: URLSearchParams; account: FakeAccount }>();
 
   const fake = {
     issuer: "",
@@ -37,7 +40,7 @@ export async function startFakeGoogle() {
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 
-  const idToken = (nonce: string | null) => {
+  const idToken = (nonce: string | null, account: FakeAccount) => {
     const now = Math.floor(Date.now() / 1000);
     const header = { alg: fake.signature === "none" ? "none" : "RS256", kid: KEY_ID };
     const payload = {
@@ -47,7 +50,7 @@ export async function startFakeGoogle() {
       exp: now + 300,
       nonce,
       email_verified: true,
-      ...fake.account,
+      ...account,
       ...fake.claims,
     };
     const content = `${base64url(header)}.${base64url(payload)}`;
@@ -78,9 +81,14 @@ export async function startFakeGoogle() {
   app.get("/authorize", (c) => {
     const params = new URL(c.req.url).searchParams;
     const code = randomUUID();
-    grants.set(code, params);
+    // เทสต์ในเบราว์เซอร์จริงเลือกบัญชีหรือกดยกเลิกด้วยคุกกี้ เพราะแก้ตัวแปรของ process นี้ไม่ได้
+    const choice = getCookie(c, FAKE_CHOICE_COOKIE);
+    const account = choice && choice !== "cancel" ? JSON.parse(choice) : fake.account;
+    grants.set(code, { params, account });
     const callback = new URL(params.get("redirect_uri") ?? "");
-    callback.search = new URLSearchParams({ code, state: params.get("state") ?? "" }).toString();
+    callback.searchParams.set("state", params.get("state") ?? "");
+    if (choice === "cancel") callback.searchParams.set("error", "access_denied");
+    else callback.searchParams.set("code", code);
     return c.redirect(callback.href);
   });
   app.post("/token", async (c) => {
@@ -93,19 +101,19 @@ export async function startFakeGoogle() {
       .update(body.get("code_verifier") ?? "")
       .digest("base64url");
     const isValid =
-      grant?.get("code_challenge") === challenge &&
-      grant.get("redirect_uri") === body.get("redirect_uri") &&
+      grant?.params.get("code_challenge") === challenge &&
+      grant.params.get("redirect_uri") === body.get("redirect_uri") &&
       body.get("client_id") === FAKE_CLIENT.clientId &&
       body.get("client_secret") === FAKE_CLIENT.clientSecret;
     if (!isValid) return c.json({ error: "invalid_grant" }, 400);
     return c.json({
       access_token: "unused",
       token_type: "Bearer",
-      id_token: idToken(grant.get("nonce")),
+      id_token: idToken(grant.params.get("nonce"), grant.account),
     });
   });
 
-  const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+  const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
   await new Promise((resolve) => server.once("listening", resolve));
   fake.issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return fake;

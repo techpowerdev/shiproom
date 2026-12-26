@@ -19,6 +19,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource-variable/anuphan": "6.0.0",
     "@hono/node-server": "2.2.0",
     "hono": "5.0.5",
     "openid-client": "6.9.1",
