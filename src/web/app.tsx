@@ -81,12 +81,10 @@ export function App() {
   }
   const route = matchOrgRoute(url.pathname);
   if (route) {
-    const { Page, orgId, params } = route;
-    // พารามิเตอร์ต่างกันคือคนละหน้า ข้อมูลเดิมจึงไม่ค้าง
-    const key = JSON.stringify([orgId, params]);
+    const { Page, orgId, params, pageKey } = route;
     return (
       <Page
-        key={key}
+        key={pageKey}
         me={me}
         orgId={orgId}
         params={params}

@@ -59,6 +59,10 @@ export function AddCardDialog(props: AddCardDialogProps) {
     } catch (failure) {
       setIsSaving(false);
       const { status, field, reason, card } = readFailure(failure);
+      if (reason === "card_not_found") {
+        createKey.current = crypto.randomUUID();
+        return setError("การ์ดที่เพิ่มครั้งก่อนถูกลบไปแล้ว กดเพิ่มอีกครั้งเพื่อสร้างใบใหม่");
+      }
       if (status === 401 || status === 404) return onDenied(status);
       if (field === "title") return rejectTitle();
       if (reason === "limit") return setError(LIMIT_ERROR);

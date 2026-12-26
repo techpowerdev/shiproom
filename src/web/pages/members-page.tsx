@@ -352,7 +352,7 @@ function RemoveDialog({ member, isLeaving, orgName, invites, ...actions }: Remov
         confirmLabel="ออกจากองค์กร"
         busyLabel="กำลังออก"
       >
-        <p>จะกลับมาได้เมื่อเจ้าของเชิญใหม่</p>
+        <p>จะกลับมาได้เมื่อเจ้าของเชิญใหม่ การ์ดที่คุณถืออยู่จะไม่มีผู้รับผิดชอบ</p>
       </ConfirmDialog>
     );
   }
@@ -367,7 +367,7 @@ function RemoveDialog({ member, isLeaving, orgName, invites, ...actions }: Remov
       confirmLabel="เอาออก"
       busyLabel="กำลังเอาออก"
     >
-      <p>จะเปิดดูงานขององค์กรนี้ไม่ได้ทันที</p>
+      <p>จะเปิดดูงานขององค์กรนี้ไม่ได้ทันที และการ์ดที่คนนี้ถืออยู่จะไม่มีผู้รับผิดชอบ</p>
       {invites.length > 0 && (
         <>
           <p>คำเชิญที่ยังรออยู่ ถ้าใบไหนเป็นของคนเดียวกัน ให้ยกเลิกด้วย</p>
