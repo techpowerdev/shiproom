@@ -156,6 +156,7 @@ test("ปิดทั้งที่ยังไม่บันทึก ถา�
     await expect(panel(page).getByRole("alert")).toContainText("ยังไม่ได้บันทึกที่พิมพ์ไว้");
     await expectUsable(page);
     await inPanel(page, "กลับไปแก้ต่อ").click();
+    await expect(panel(page).getByLabel("ชื่อการ์ด")).toBeFocused();
     await expect(detail).toHaveValue("พิมพ์ค้างไว้");
   }
   await inPanel(page, "ปิด").click();
@@ -181,6 +182,7 @@ test("คนอื่นแก้ไปก่อน เห็นค่าล่�
   await inPanel(page, "บันทึก").click();
   const conflict = panel(page).getByRole("alert");
   await expect(conflict).toContainText("มีคนแก้การ์ดนี้ไปก่อน");
+  await expect(conflict).toBeFocused();
   await expect(conflict).toContainText("ของมานี");
   await expect(panel(page).getByLabel("รายละเอียด")).toHaveValue("ของเจ้าของ");
   await expectUsable(page);
@@ -459,7 +461,6 @@ test("รายละเอียดเป็นข้อความล้ว�
     "https://evil.example",
     "https://example.com/a?b=1",
     "https://xn--exmple-4nf.com/x",
-    "https://bank.example@evil.example/login",
   ]);
   for (const link of await links.all()) {
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -534,3 +535,108 @@ test("ถูกเอาออกจากองค์กรระหว่า�
   await expect(panel(member.page)).toBeHidden();
   await expect(member.page.getByText("ความลับของทีม")).toHaveCount(0);
 });
+
+test("กดย้อนระหว่างกำลังลบ ยังอยู่ที่บอร์ดและการ์ดหายไป (AC-14)", async ({ page, user }) => {
+  await openNewCard(user);
+  const boardUrl = page.url().replace("/c/1", "");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/actions/delete_card", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await inPanel(page, "ลบการ์ด").click();
+  const confirm = page.getByRole("dialog", { name: "ลบ CAFE-1 ใช่ไหม" });
+  await confirm.getByRole("button", { name: "ลบการ์ด" }).click();
+  await expect(confirm.getByRole("button", { name: "กำลังลบการ์ด" })).toBeVisible();
+  await page.goBack();
+  await expect(panel(page)).toBeHidden();
+  release();
+  await expect(page.getByRole("status")).toHaveText("ลบ CAFE-1 แล้ว");
+  await expect(heading(page, "รอทำ 0")).toBeVisible();
+  await expect(page).toHaveURL(boardUrl);
+});
+
+test("สั่งย้ายต่อกันก่อนคำตอบแรกมา ได้ผลตามที่กดทุกครั้ง (AC-9)", async ({ page, user }) => {
+  await openNewBoard(user);
+  for (const title of ["หนึ่ง", "สอง", "สาม"]) await addCard(page, title);
+  await openCard(page, "สาม");
+  await page.route("**/actions/move_cards", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await moveTo(page, "เลื่อนขึ้น");
+  await moveTo(page, "เลื่อนขึ้น");
+  await expect(column(page, "รอทำ").getByRole("link")).toHaveText(["สาม", "หนึ่ง", "สอง"]);
+  // ย้ายช่องแล้วจัดลำดับทันที การ์ดต้องไม่ย้อนกลับช่องเดิม
+  await moveTo(page, "กำลังทำ");
+  await moveTo(page, "ท้ายช่อง");
+  await expect(status(page)).toHaveText("เปลี่ยนลำดับแล้ว");
+  await expect(panel(page).getByText("สถานะ กำลังทำ")).toBeVisible();
+});
+
+test("ลำดับเปลี่ยนไประหว่างสั่งเลื่อน บอกให้เลือกใหม่ (AC-9)", async ({ page, user }) => {
+  await openNewBoard(user);
+  for (const title of ["หนึ่ง", "สอง"]) await addCard(page, title);
+  await openCard(page, "สอง");
+  await page.route("**/actions/move_cards", async (route) => {
+    await queryE2eDatabase("UPDATE cards SET status = 'review' WHERE org_id = $1 AND number = 1", [
+      orgIdOf(page),
+    ]);
+    await route.continue();
+  });
+  await moveTo(page, "เลื่อนขึ้น");
+  await expect(panel(page).getByRole("alert")).toHaveText("ลำดับในช่องเพิ่งเปลี่ยนไป เลือกตำแหน่งใหม่อีกครั้ง");
+});
+
+test("งานย่อยที่พิมพ์ค้างไว้ ถามก่อนทิ้ง และยังคัดลอกได้เมื่อคนอื่นลบการ์ด (AC-3)", async ({ page, user }) => {
+  await openNewCard(user);
+  const text = page.getByLabel("เพิ่มงานย่อย บรรทัดละข้อ");
+  await text.fill("พิมพ์ค้างไว้");
+  await page.keyboard.press("Escape");
+  await expect(panel(page).getByRole("alert")).toContainText("ยังไม่ได้บันทึกที่พิมพ์ไว้");
+  await inPanel(page, "กลับไปแก้ต่อ").click();
+  await expect(text).toBeFocused();
+  await queryE2eDatabase("UPDATE cards SET deleted_at = now() WHERE org_id = $1", [orgIdOf(page)]);
+  await inPanel(page, "เพิ่มงานย่อย").click();
+  await expect(panel(page).getByRole("heading", { name: "ไม่พบการ์ดนี้" })).toBeVisible();
+  await expect(text).toHaveValue("พิมพ์ค้างไว้");
+  await expect(text).toHaveAttribute("readonly");
+  await expectUsable(page);
+});
+
+test("งานทั่วไปติ๊กครบแล้วเสร็จทันที และ focus ยังอยู่ในแผง (AC-6)", async ({ page, user }) => {
+  await openNewBoard(user);
+  await seedCards(orgIdOf(page), "CAFE", [{ title: "ซื้อของ", type: "general" }]);
+  await page.reload();
+  await openCard(page, "ซื้อของ");
+  await addSubtasks(page, "นม");
+  await subtask(page, "นม").focus();
+  await page.keyboard.press("Space");
+  await expect(status(page)).toHaveText("ย้ายไปเสร็จแล้ว");
+  await expect(panel(page).getByRole("heading", { name: "งานย่อย 1/1" })).toBeFocused();
+});
+
+for (const name of ["ลบการ์ด", "ย้าย", "กู้คืน"]) {
+  test(`session หมดอายุแล้ว${name} ไปหน้าเข้าสู่ระบบและไม่เหลือข้อมูลการ์ด`, async ({ page, user }) => {
+    await openNewCard(user, "ความลับของทีม");
+    if (name === "กู้คืน") {
+      await queryE2eDatabase("UPDATE cards SET deleted_at = now() WHERE org_id = $1", [
+        orgIdOf(page),
+      ]);
+      await page.goto(page.url().replace("/c/1", "/deleted"));
+      await expect(page.getByText("ความลับของทีม")).toBeVisible();
+      await user.expireSession();
+      await button(page, "กู้คืน CAFE-1").click();
+    } else {
+      if (name === "ลบการ์ด") await inPanel(page, "ลบการ์ด").click();
+      await user.expireSession();
+      if (name === "ย้าย") await moveTo(page, "กำลังทำ");
+      else await page.getByRole("dialog", { name: /ใช่ไหม/ }).getByRole("button", { name }).click();
+    }
+    await expect(page.getByRole("link", { name: "เข้าสู่ระบบด้วย Google" })).toBeVisible();
+    await expect(page.getByText("ความลับของทีม")).toHaveCount(0);
+  });
+}

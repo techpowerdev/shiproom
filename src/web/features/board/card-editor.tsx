@@ -27,9 +27,14 @@ export function CardEditor({ initial, isGone, onDirtyChange, onSave, onClose }: 
   const [isSaving, setIsSaving] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const detailInput = useRef<HTMLTextAreaElement>(null);
+  const conflict = useRef<HTMLDivElement>(null);
   const isDirty = title !== initial.title || detail !== initial.detail;
 
   useEffect(() => titleInput.current?.focus(), []);
+  // กล่องเทียบค่ามาแทนปุ่มบันทึกที่เพิ่งกด
+  useEffect(() => {
+    if (latest) conflict.current?.focus();
+  }, [latest]);
   useEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);
@@ -89,7 +94,7 @@ export function CardEditor({ initial, isGone, onDirtyChange, onSave, onClose }: 
         </p>
       )}
       {latest && !isGone ? (
-        <div role="alert" className="notice">
+        <div role="alert" className="notice" ref={conflict} tabIndex={-1}>
           <p>มีคนแก้การ์ดนี้ไปก่อน ที่คุณพิมพ์ยังอยู่ด้านบน ค่าล่าสุดคือ</p>
           <h3>
             <bdi>{latest.title}</bdi>

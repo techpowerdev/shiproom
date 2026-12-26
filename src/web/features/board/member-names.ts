@@ -14,7 +14,9 @@ export function useMemberLabels(orgId: string, members: BoardMember[]): Map<stri
   const [emails, setEmails] = useState<Map<string, string>>(new Map());
   const names = members.map(memberName);
   const hasSameName = new Set(names).size < names.length;
+  const memberIds = members.map(({ id }) => id).join();
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: มีสมาชิกใหม่แล้วต้องอ่านอีเมลใหม่
   useEffect(() => {
     if (!hasSameName) return;
     let isShown = true;
@@ -26,7 +28,7 @@ export function useMemberLabels(orgId: string, members: BoardMember[]): Map<stri
     return () => {
       isShown = false;
     };
-  }, [orgId, hasSameName]);
+  }, [orgId, hasSameName, memberIds]);
 
   return new Map(
     members.map(({ id }, index) => {

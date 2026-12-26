@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RESTORE_DAYS } from "../../../domain/cards.ts";
+import { type CardStatus, RESTORE_DAYS } from "../../../domain/cards.ts";
 import { describeError, isStillSignedInAs, type Project } from "../../api.ts";
 import { ConfirmDialog } from "../../components/confirm-dialog.tsx";
 import { Dialog } from "../../components/dialog.tsx";
@@ -8,6 +8,7 @@ import {
   type CardCommands,
   cardCommands,
   type FullCard,
+  getBoard,
   getCard,
   readFailure,
   readStaleCard,
@@ -16,7 +17,7 @@ import {
 } from "./api.ts";
 import { type CardDraft, CardEditor } from "./card-editor.tsx";
 import { LinkedText } from "./linked-text.tsx";
-import { MoveMenu, type MoveTarget } from "./move-menu.tsx";
+import { MoveMenu, type MoveTarget, placeBefore } from "./move-menu.tsx";
 import { SubtaskList } from "./subtask-list.tsx";
 
 type CardPanelProps = {
@@ -43,9 +44,13 @@ export function CardPanel(props: CardPanelProps) {
   const [card, setCard] = useState<FullCard>();
   const [isGone, setIsGone] = useState(false);
   const [error, setError] = useState<string>();
+  const [readError, setReadError] = useState<string>();
   const [message, setMessage] = useState("");
   const [editing, setEditing] = useState<FullCard>();
-  const [isDirty, setIsDirty] = useState(false);
+  const [isEditDirty, setIsEditDirty] = useState(false);
+  const [hasNewSubtasks, setHasNewSubtasks] = useState(false);
+  const isDirty = isEditDirty || hasNewSubtasks;
+  const [newAssignee, setNewAssignee] = useState<string>();
   const [isAskingToDiscard, setIsAskingToDiscard] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   // คำสั่งที่รอคิวต้องต่อจากผลของคำสั่งก่อนหน้า ไม่ใช่ค่าตอนกด
@@ -59,6 +64,9 @@ export function CardPanel(props: CardPanelProps) {
   const show = useCallback((loaded: FullCard) => {
     latestCard.current = loaded;
     setCard(loaded);
+    setReadError(undefined);
+    // คนอื่นกู้คืนการ์ดที่เพิ่งลบไปได้
+    setIsGone(false);
   }, []);
 
   const read = useCallback(async () => {
@@ -73,7 +81,7 @@ export function CardPanel(props: CardPanelProps) {
       const { status, reason } = readFailure(failure);
       if (reason === "card_not_found") return setIsGone(true);
       if (status === 401 || status === 404) return denied.current(status);
-      setError(describeError(failure));
+      setReadError(describeError(failure));
     }
   }, [orgId, project.id, no, show]);
 
@@ -118,13 +126,18 @@ export function CardPanel(props: CardPanelProps) {
         ? "งานย่อยนี้ถูกลบไปแล้ว"
         : field === "user"
           ? "คนนี้ไม่ได้อยู่ในองค์กรแล้ว เลือกคนอื่น"
-          : describeError(failure),
+          : field === "before"
+            ? "ลำดับในช่องเพิ่งเปลี่ยนไป เลือกตำแหน่งใหม่อีกครั้ง"
+            : describeError(failure),
     );
     refreshBoard();
   };
 
   /** ทำทีละคำสั่งตามลำดับที่กด คืน true เมื่อสำเร็จ */
-  const run = (work: (commands: CardCommands) => Promise<FullCard>, report?: string) => {
+  const run = (
+    work: (commands: CardCommands) => Promise<FullCard>,
+    report?: string | ((from: CardStatus | undefined) => string),
+  ) => {
     const task = queue.current.then(async () => {
       setError(undefined);
       setMessage("");
@@ -138,7 +151,12 @@ export function CardPanel(props: CardPanelProps) {
         // ผลของคำสั่งใหม่กว่าการอ่านที่ค้างอยู่
         latestRequest.current++;
         show(changed);
-        setMessage(report ?? describeMove(from, changed));
+        const left = changed.subtasks.filter(({ done }) => !done).length;
+        setMessage(
+          typeof report === "function"
+            ? report(from)
+            : (report ?? describeMove(from, changed.status, left)),
+        );
         refreshBoard();
         return true;
       } catch (failure) {
@@ -161,14 +179,14 @@ export function CardPanel(props: CardPanelProps) {
       >
         {isGone ? (
           <p>การ์ดอาจถูกลบไปแล้ว หรือลิงก์ไม่ถูกต้อง</p>
-        ) : error ? (
+        ) : readError ? (
           <>
-            <p role="alert">{error}</p>
+            <p role="alert">{readError}</p>
             <button
               type="button"
               className="button"
               onClick={() => {
-                setError(undefined);
+                setReadError(undefined);
                 void read();
               }}
             >
@@ -211,19 +229,39 @@ export function CardPanel(props: CardPanelProps) {
     setIsAskingToDiscard(false);
   };
 
-  const move = ({ status: to, before }: MoveTarget) =>
-    void run(
-      async (commands) => merge(await commands.move([number], to, before)),
-      to === status ? "เปลี่ยนลำดับแล้ว" : undefined,
-    );
-  const assign = (user: string) =>
-    void run(
+  const move = (target: MoveTarget) => {
+    if ("status" in target) {
+      let left = 0;
+      return void run(
+        async (commands) => {
+          const moved = await commands.move([number], target.status);
+          // คนอื่นอาจเพิ่งแก้งานย่อย จึงนับจากคำตอบ
+          for (const { subtasks } of moved) left = subtasks.total - subtasks.done;
+          return merge(moved);
+        },
+        (from) => describeMove(from, target.status, left),
+      );
+    }
+    void run(async (commands) => {
+      const board = await getBoard(orgId, project.id, 1);
+      const placed = board.cards.find((candidate) => candidate.number === number);
+      if (!placed) return getCard(orgId, project.id, no);
+      const before = placeBefore(target.step, placed, board.cards);
+      if (before === undefined) return merge([placed]);
+      return merge(await commands.move([number], placed.status, before));
+    }, "เปลี่ยนลำดับแล้ว");
+  };
+  const assign = async (user: string) => {
+    setNewAssignee(user);
+    await run(
       async (commands) => merge(await commands.assign([number], user || null)),
       user ? `มอบหมายให้ ${labels.get(user) ?? "สมาชิก"} แล้ว` : "เอาผู้รับผิดชอบออกแล้ว",
     );
+    setNewAssignee((shown) => (shown === user ? undefined : shown));
+  };
   const remove = async () => {
-    if (!(await isStillSignedInAs(userId))) return location.reload();
     try {
+      if (!(await isStillSignedInAs(userId))) return location.reload();
       await cardCommands(orgId, project.id).remove(number);
     } catch (failure) {
       const { status: failed, reason } = readFailure(failure);
@@ -236,6 +274,10 @@ export function CardPanel(props: CardPanelProps) {
   };
 
   const isBlocked = isDirty && !isGone;
+  const keepTyping = () => {
+    setIsAskingToDiscard(false);
+    document.getElementById(isEditDirty ? "edit-title" : "new-subtasks")?.focus();
+  };
   const requestClose = () => (isBlocked ? setIsAskingToDiscard(true) : onClose());
   return (
     <Dialog
@@ -250,7 +292,7 @@ export function CardPanel(props: CardPanelProps) {
         <div role="alert" className="notice">
           <p>ยังไม่ได้บันทึกที่พิมพ์ไว้</p>
           <div className="actions">
-            <button type="button" className="button" onClick={() => setIsAskingToDiscard(false)}>
+            <button type="button" className="button" onClick={keepTyping}>
               กลับไปแก้ต่อ
             </button>
             <button type="button" className="button danger" onClick={onClose}>
@@ -260,9 +302,9 @@ export function CardPanel(props: CardPanelProps) {
         </div>
       )}
       <p role="status">{message}</p>
-      {error && (
+      {(error ?? readError) && (
         <p role="alert" className="error">
-          {error}
+          {error ?? readError}
         </p>
       )}
       {isGone && <p>การ์ดถูกลบไปแล้ว{isDirty && " คัดลอกข้อความที่พิมพ์ไว้ได้ก่อนปิด"}</p>}
@@ -270,7 +312,7 @@ export function CardPanel(props: CardPanelProps) {
         <CardEditor
           initial={editing}
           isGone={isGone}
-          onDirtyChange={setIsDirty}
+          onDirtyChange={setIsEditDirty}
           onSave={save}
           onClose={stopEditing}
         />
@@ -286,8 +328,8 @@ export function CardPanel(props: CardPanelProps) {
             <label htmlFor="card-assignee">ผู้รับผิดชอบ</label>
             <select
               id="card-assignee"
-              value={assignee_id ?? ""}
-              onChange={(event) => assign(event.target.value)}
+              value={newAssignee ?? assignee_id ?? ""}
+              onChange={(event) => void assign(event.target.value)}
             >
               <option value="">ไม่มีผู้รับผิดชอบ</option>
               {[...labels].map(([id, label]) => (
@@ -318,27 +360,29 @@ export function CardPanel(props: CardPanelProps) {
           </>
         )
       )}
+      {(!isGone || hasNewSubtasks) && (
+        <SubtaskList
+          subtasks={card.subtasks}
+          isLocked={status === "done"}
+          isGone={isGone}
+          onDirtyChange={setHasNewSubtasks}
+          onTick={(subtask, done) =>
+            run((commands) => commands.tickSubtask(number, subtask.id, done))
+          }
+          onRemove={(subtask) =>
+            run((commands) => commands.removeSubtask(number, subtask.id), "ลบงานย่อยแล้ว")
+          }
+          onAdd={(titles, key) => run((commands) => commands.addSubtasks(number, titles, key))}
+        />
+      )}
       {!isGone && (
-        <>
-          <SubtaskList
-            subtasks={card.subtasks}
-            isLocked={status === "done"}
-            onTick={(subtask, done) =>
-              run((commands) => commands.tickSubtask(number, subtask.id, done))
-            }
-            onRemove={(subtask) =>
-              run((commands) => commands.removeSubtask(number, subtask.id), "ลบงานย่อยแล้ว")
-            }
-            onAdd={(titles, key) => run((commands) => commands.addSubtasks(number, titles, key))}
-          />
-          <button
-            type="button"
-            className="button danger card-delete"
-            onClick={() => setIsDeleting(true)}
-          >
-            ลบการ์ด
-          </button>
-        </>
+        <button
+          type="button"
+          className="button danger card-delete"
+          onClick={() => setIsDeleting(true)}
+        >
+          ลบการ์ด
+        </button>
       )}
       {isDeleting && (
         <ConfirmDialog
@@ -346,7 +390,11 @@ export function CardPanel(props: CardPanelProps) {
           confirmLabel="ลบการ์ด"
           busyLabel="กำลังลบการ์ด"
           onConfirm={remove}
-          onClose={() => setIsDeleting(false)}
+          onClose={() => {
+            setIsDeleting(false);
+            // คำสั่งลบที่คำตอบหายอาจสำเร็จไปแล้ว
+            void read();
+          }}
         >
           <p>กู้คืนได้ภายใน {RESTORE_DAYS} วันจากหน้าการ์ดที่ลบ</p>
         </ConfirmDialog>
@@ -356,9 +404,8 @@ export function CardPanel(props: CardPanelProps) {
 }
 
 /** การ์ดย้ายช่องแล้วบอกว่าไปไหน และยังเหลืองานย่อยกี่ข้อ */
-function describeMove(from: Card["status"] | undefined, { status, subtasks }: FullCard): string {
+function describeMove(from: CardStatus | undefined, status: CardStatus, left: number): string {
   if (from === status) return "";
-  const left = subtasks.filter(({ done }) => !done).length;
   const isFinishing = status === "review" || status === "done";
   const warning = isFinishing && left > 0 ? ` ยังเหลืองานย่อย ${left} ข้อ` : "";
   return `ย้ายไป${STATUS_NAMES[status]}แล้ว${warning}`;

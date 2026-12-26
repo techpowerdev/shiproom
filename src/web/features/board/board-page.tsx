@@ -162,10 +162,11 @@ function BoardView(props: BoardViewProps) {
           cards={cards}
           no={openCard}
           refreshBoard={() => void refresh()}
-          onClose={() => panel.close()}
+          onClose={() => panel.close(openCard)}
           onDeleted={(code) => {
-            finish(`ลบ ${code} แล้ว`);
-            panel.close({ isDeleted: true });
+            setMessage(`ลบ ${code} แล้ว`);
+            void refresh();
+            panel.close(openCard, { isDeleted: true });
           }}
           onDenied={handleDenied}
         />
@@ -197,10 +198,12 @@ function BoardView(props: BoardViewProps) {
 /** เปิดและปิดแผงด้วย URL ปิดแล้ว focus กลับไปที่การ์ดเดิม หรือหัวข้อบอร์ดถ้าการ์ดไม่อยู่แล้ว */
 function useCardPanelUrl(boardUrl: string, openCard: string | undefined) {
   const isOpenedHere = useRef(false);
+  const isClosing = useRef(false);
   const isDeleted = useRef(false);
   const lastOpen = useRef(openCard);
 
   useEffect(() => {
+    isClosing.current = false;
     const closed = lastOpen.current;
     lastOpen.current = openCard;
     if (openCard || !closed) return;
@@ -216,7 +219,10 @@ function useCardPanelUrl(boardUrl: string, openCard: string | undefined) {
     markOpenedHere: () => {
       isOpenedHere.current = true;
     },
-    close: (options?: { isDeleted: boolean }) => {
+    close: (no: string, options?: { isDeleted: boolean }) => {
+      // คำสั่งของแผงที่ปิดไปแล้วอาจเพิ่งเสร็จ และการย้อนกลับมีผลช้ากว่าคำสั่ง จึงต้องไม่ย้อนซ้ำ
+      if (isClosing.current || !location.pathname.endsWith(`/c/${no}`)) return;
+      isClosing.current = true;
       isDeleted.current = options?.isDeleted ?? false;
       // เปิดจากบอร์ดนี้ ให้ย้อนกลับ ปุ่มย้อนของเบราว์เซอร์จึงไม่เปิดแผงเดิมอีก
       if (isOpenedHere.current) history.back();

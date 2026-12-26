@@ -2,7 +2,9 @@ import { CARD_STATUSES, type CardStatus } from "../../../domain/cards.ts";
 import { Menu } from "../../components/menu.tsx";
 import { type Card, STATUS_NAMES } from "./api.ts";
 
-export type MoveTarget = { status: CardStatus; before?: number | null };
+/** ตำแหน่งในช่องเดิม คำนวณเป็นจุดแทรกตอนส่งคำสั่ง เพราะลำดับอาจเปลี่ยนไปแล้วหลังกด */
+export type Step = "up" | "top" | "down" | "end";
+export type MoveTarget = { status: CardStatus } | { step: Step };
 
 type MoveMenuProps = {
   card: Pick<Card, "number" | "status">;
@@ -23,10 +25,10 @@ export function MoveMenu({ card, cards, onMove }: MoveMenuProps) {
             </button>
           </li>
         ))}
-        {positionsFor(card, cards).map(({ name, before }) => (
-          <li key={name}>
-            <button type="button" onClick={() => onMove({ status: card.status, before })}>
-              {name}
+        {stepsFor(card, cards).map((step) => (
+          <li key={step}>
+            <button type="button" onClick={() => onMove({ step })}>
+              {STEP_NAMES[step]}
             </button>
           </li>
         ))}
@@ -35,19 +37,41 @@ export function MoveMenu({ card, cards, onMove }: MoveMenuProps) {
   );
 }
 
-/** ตำแหน่งในช่องเดิมที่ย้ายไปได้ ช่องเสร็จเรียงตามเวลาจึงไม่มี */
-function positionsFor({ number, status }: MoveMenuProps["card"], cards: Card[]) {
+const STEP_NAMES: Record<Step, string> = {
+  up: "เลื่อนขึ้น",
+  top: "บนสุด",
+  down: "เลื่อนลง",
+  end: "ท้ายช่อง",
+};
+
+type Placed = Pick<Card, "number" | "status">;
+
+const columnOf = (status: CardStatus, cards: Placed[]) =>
+  cards.filter((card) => card.status === status).map((card) => card.number);
+
+/** ช่องเสร็จเรียงตามเวลา จึงจัดลำดับเองไม่ได้ */
+function stepsFor({ number, status }: Placed, cards: Card[]): Step[] {
   if (status === "done") return [];
-  const column = cards.filter((card) => card.status === status).map((card) => card.number);
+  const column = columnOf(status, cards);
   const index = column.indexOf(number);
   if (index === -1) return [];
-  const up = [
-    { name: "เลื่อนขึ้น", before: column[index - 1] },
-    { name: "บนสุด", before: column[0] },
+  return [
+    ...(index > 0 ? (["up", "top"] as const) : []),
+    ...(index < column.length - 1 ? (["down", "end"] as const) : []),
   ];
-  const down = [
-    { name: "เลื่อนลง", before: column[index + 2] ?? null },
-    { name: "ท้ายช่อง", before: null },
-  ];
-  return [...(index > 0 ? up : []), ...(index < column.length - 1 ? down : [])];
+}
+
+/** การ์ดที่จะอยู่ถัดไป null คือท้ายช่อง และ undefined เมื่ออยู่ตรงนั้นแล้ว */
+export function placeBefore(
+  step: Step,
+  { number, status }: Placed,
+  cards: Placed[],
+): number | null | undefined {
+  const column = columnOf(status, cards);
+  const index = column.indexOf(number);
+  if (status === "done") return undefined;
+  if (step === "up") return column[index - 1];
+  if (step === "top") return index > 0 ? column[0] : undefined;
+  if (index === column.length - 1) return undefined;
+  return step === "down" ? (column[index + 2] ?? null) : null;
 }
