@@ -8,7 +8,7 @@
 
 | ชื่อ | URL | Deploy จาก | ใครอนุมัติ |
 |---|---|---|---|
-| Staging | [เติมเมื่อสร้างแล้ว] | `develop` | อัตโนมัติ |
+| Staging | https://shiproom-staging.onrender.com | `develop` | อัตโนมัติ |
 | Production | [...] | `main` | [...] |
 
 ค่าที่ต้องตั้งดูจาก `.env.example` และเก็บค่าจริงใน Environment ของ Render เท่านั้น
