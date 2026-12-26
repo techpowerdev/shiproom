@@ -62,7 +62,10 @@ export function googleRoutes({ pool, google, appUrl }: Dependencies) {
       await signInWithGoogle(pool, identity, hash, readSessionHash(c));
       setSessionCookie(c, token);
       // ล็อกอินสำเร็จแล้ว ถ้าอ่านองค์กรไม่ได้ต้องไม่บอกว่าล้มเหลว ให้หน้าปลายทางอ่านใหม่เอง
-      const memberships = await listMemberships(pool, hash).catch(() => null);
+      const memberships = await listMemberships(pool, hash).catch((error: unknown) => {
+        logFailure(c, "memberships_unavailable", error);
+        return null;
+      });
       return goTo(c, memberships?.length === 0 ? "/welcome" : next);
     } catch (error) {
       return goToSignIn(c, failureOf(c, error), next);
@@ -96,19 +99,22 @@ function sameText(expected: string, actual: string | undefined): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-// บันทึกแค่ชนิดของข้อผิดพลาด เพราะข้อความจากไลบรารีอาจมี code หรือ token ติดมา
 function failureOf(c: Context<AppEnv>, error: unknown): SignInFailure {
   const failure = error instanceof SignInError ? error.failure : "failed";
-  const cause = error instanceof SignInError ? error.cause : error;
+  logFailure(c, "sign_in_failed", error instanceof SignInError ? error.cause : error, failure);
+  return failure;
+}
+
+// บันทึกแค่ชนิดของข้อผิดพลาด เพราะข้อความจากไลบรารีอาจมี code หรือ token ติดมา
+function logFailure(c: Context<AppEnv>, event: string, cause: unknown, failure?: SignInFailure) {
   console.error(
     JSON.stringify({
       level: "warn",
-      event: "sign_in_failed",
+      event,
       request_id: c.get("requestId"),
       failure,
       cause: cause instanceof Error ? cause.name : undefined,
       cause_code: cause instanceof Error && "code" in cause ? cause.code : undefined,
     }),
   );
-  return failure;
 }
