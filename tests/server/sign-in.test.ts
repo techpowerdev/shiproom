@@ -67,6 +67,26 @@ test("คนใหม่ล็อกอินแล้วไปหน้าส�
   expect(me.headers.get("Cache-Control")).toBe("no-store");
 });
 
+test("คนไม่มีองค์กรกลับมาที่คำเชิญ โดย token ไม่อยู่ใน URL ใด (accounts/002 AC-3)", async () => {
+  const browser = newBrowser();
+  const response = await browser.signIn("/invite?openExternalBrowser=1#secret");
+  expect(location(response)).toBe(`${ORIGIN}/invite`);
+
+  const other = newBrowser();
+  const state = new URL(await other.startSignIn("/invite#secret")).searchParams.get("state");
+  const cancelled = await other.request(
+    `/api/v1/auth/google/callback?error=access_denied&state=${state}`,
+  );
+  expect(location(cancelled)).toBe(`${ORIGIN}/sign-in?error=cancelled&next=%2Finvite`);
+});
+
+test.each(["/invite/x", "/invitex", "/o/abc"])(
+  "คนไม่มีองค์กรที่เปิด %s ยังไป /welcome (accounts/002 AC-3)",
+  async (next) => {
+    expect(location(await newBrowser().signIn(next))).toBe(`${ORIGIN}/welcome`);
+  },
+);
+
 test("คุกกี้อ่านจาก JavaScript ไม่ได้และผูกกับโดเมนนี้เท่านั้น", async () => {
   const browser = newBrowser();
   const start = await browser.request("/api/v1/auth/google");

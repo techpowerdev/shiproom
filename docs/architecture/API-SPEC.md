@@ -33,7 +33,7 @@
 | 401 | `UNAUTHENTICATED` | ยังไม่ได้ยืนยันตัวตน |
 | 403 | `FORBIDDEN` | ยืนยันตัวตนแล้ว แต่ไม่มีสิทธิ์ทำสิ่งนี้ หรือคำขอมาจากเว็บอื่น (ข้อมูลขององค์กรอื่นใช้ `404`) |
 | 404 | `NOT_FOUND` | ไม่พบ หรือเป็นขององค์กรอื่น ตอบเหมือนกันเสมอ |
-| 409 | `CONFLICT` | ข้อมูลถูกแก้ไปแล้ว หรือ `Idempotency-Key` เดิมมากับข้อมูลที่ต่างไป |
+| 409 | `CONFLICT` | ข้อมูลถูกแก้ไปแล้ว `Idempotency-Key` เดิมมากับข้อมูลที่ต่างไป หรือสถานะตอนนี้ทำไม่ได้ (บอกเหตุผลใน `details`) |
 | 422 | `RULE_REJECTED` | ผิดกติกา BR ข้อที่ระบุใน `details` |
 | 429 | `RATE_LIMITED` | เรียกถี่เกินไป |
 | 500 | `INTERNAL` | ระบบผิดพลาด |
@@ -52,9 +52,13 @@
 | GET | `/api/v1/me` | ข้อมูลตัวเองและองค์กรที่อยู่ | ล็อกอินแล้ว | `accounts/001` |
 | POST | `/api/v1/orgs` | สร้างองค์กร | อีเมลที่อนุญาต | `accounts/001` |
 | GET | `/api/v1/orgs/:org` | ชื่อองค์กรและบทบาทของตัวเอง | สมาชิก | `accounts/001` |
-| POST | `/api/v1/orgs/:org/invites` | สร้างลิงก์เชิญ | เจ้าของ | `accounts/002` |
+| GET | `/api/v1/orgs/:org/members` | รายชื่อสมาชิก | สมาชิก | `accounts/002` |
+| DELETE | `/api/v1/orgs/:org/members/:user` | เอาสมาชิกออก หรือออกเอง | เจ้าของ หรือตัวเอง | `accounts/002` |
+| GET | `/api/v1/orgs/:org/invites` | คำเชิญที่รออยู่ | เจ้าของ | `accounts/002` |
+| POST | `/api/v1/orgs/:org/invites` | สร้างลิงก์เชิญ คืนลิงก์ครั้งเดียว | เจ้าของ | `accounts/002` |
+| DELETE | `/api/v1/orgs/:org/invites/:invite` | ยกเลิกคำเชิญ | เจ้าของ | `accounts/002` |
+| POST | `/api/v1/invites/read` | ดูคำเชิญก่อนเข้าร่วม | ล็อกอินแล้ว | `accounts/002` |
 | POST | `/api/v1/invites/accept` | รับคำเชิญ | ล็อกอินแล้ว | `accounts/002` |
-| DELETE | `/api/v1/orgs/:org/members/:user` | เอาสมาชิกออก | เจ้าของ | `accounts/002` |
 | POST | `/api/v1/orgs/:org/projects` | สร้างโปรเจกต์ | เจ้าของ | `board/001` |
 | GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ดทั้งใบ | สมาชิก | `board/001` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no/events` | ประวัติการ์ด | สมาชิก | `board/003` |

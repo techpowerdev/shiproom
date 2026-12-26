@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { CookieOptions } from "hono/utils/cookie";
@@ -6,11 +5,11 @@ import type pg from "pg";
 import { findSessionUser, type SessionUser } from "../../db/accounts.ts";
 import { ApiError } from "../errors.ts";
 import { RateLimiter } from "../rate-limit.ts";
+import { readTokenHash } from "../tokens.ts";
 import type { AppEnv } from "../types.ts";
 
 const COOKIE = "__Host-session";
 const MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
-const TOKEN = /^[\w-]{43}$/;
 const REQUESTS_PER_MINUTE = 300;
 const INVALID_SESSIONS_PER_IP = 60;
 
@@ -21,16 +20,8 @@ export const HOST_COOKIE = {
   sameSite: "Lax",
 } as const satisfies CookieOptions;
 
-const hashToken = (token: string) => createHash("sha256").update(token).digest();
-
-export function newSessionToken(): { token: string; hash: Buffer } {
-  const token = randomBytes(32).toString("base64url");
-  return { token, hash: hashToken(token) };
-}
-
 export function readSessionHash(c: Context): Buffer | null {
-  const token = getCookie(c, COOKIE);
-  return token && TOKEN.test(token) ? hashToken(token) : null;
+  return readTokenHash(getCookie(c, COOKIE));
 }
 
 // อายุจริงตัดสินจากฐานข้อมูล คุกกี้จึงตั้งไว้เท่าเพดาน
