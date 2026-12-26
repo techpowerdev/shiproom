@@ -59,6 +59,15 @@ test("AC-17 เซิร์ฟเวอร์ปิดตัวเมื่อ�
   const server = spawn(process.execPath, ["src/server/main.ts"], {
     env: { APP_ENV: "test", APP_URL: "http://localhost", PORT: "3199", DATABASE_URL: migrateUrl },
   });
-  const [code] = await once(server, "exit");
-  expect(code).not.toBe(0);
+  let stderr = "";
+  server.stderr.on("data", (chunk) => {
+    stderr += chunk;
+  });
+  try {
+    const [code] = await once(server, "close");
+    expect(code).not.toBe(0);
+    expect(stderr).toContain("เป็นเจ้าของตาราง");
+  } finally {
+    server.kill();
+  }
 });

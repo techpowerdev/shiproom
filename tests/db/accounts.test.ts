@@ -42,6 +42,12 @@ test("AC-3 สร้างเกินเพดานไม่ได้", async 
   expect((await readSession(user.hash)).created_org_count).toBe(1);
 });
 
+test("AC-11 คีย์เดิมได้องค์กรเดิมแม้ครบเพดานแล้ว", async () => {
+  const user = await signIn(app);
+  await createOrg(app, user, { key: "k", limit: 1 });
+  expect((await createOrg(app, user, { key: "k", limit: 1 }))?.result).toBe("existing");
+});
+
 test("AC-6 ออกจากระบบแล้ว session เดิมใช้ไม่ได้ทุกทาง", async () => {
   const user = await signIn(app);
   await newOrgId(app, user);

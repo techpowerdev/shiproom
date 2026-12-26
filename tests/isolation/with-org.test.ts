@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, expect, inject, test, vi } from "vitest";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, inject, test, vi } from "vitest";
+import { LOCAL_ADMIN_URL } from "../../src/db/local-database.ts";
 import { createPool } from "../../src/db/pool.ts";
 import { OrgNotFoundError, withOrg } from "../../src/db/with-org.ts";
 import { newOrgId, signIn, type TestUser } from "../support/accounts.ts";
@@ -54,16 +56,40 @@ test("AC-5 การเชื่อมต่อเดิมไม่จำอง
   await single.end();
 });
 
-test("ต่อใหม่เองเมื่อการเชื่อมต่อที่ว่างอยู่หลุด", async () => {
-  const single = createPool(inject("database").appUrl);
-  const connect = single.connect.bind(single);
-  const spy = vi.spyOn(single, "connect").mockImplementationOnce(async () => {
-    const client = await connect();
-    await client.query("SELECT 1");
-    vi.spyOn(client, "query").mockRejectedValueOnce(new Error("Connection terminated") as never);
-    return client;
+describe("ฐานข้อมูลตัดการเชื่อมต่อ", () => {
+  const admin = new pg.Pool({ connectionString: LOCAL_ADMIN_URL });
+  afterAll(() => admin.end());
+  const backendPid = async (client: pg.Pool | pg.PoolClient) =>
+    (await client.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+  const terminate = (pid: number) => admin.query("SELECT pg_terminate_backend($1, 5000)", [pid]);
+
+  test("ระหว่างทำงาน คำขอนั้นล้มเหลว แต่เซิร์ฟเวอร์และคำขอถัดไปใช้ได้", async () => {
+    const broken = withOrg(pool, orgA, userA.id, async ({ client }) => {
+      await terminate(await backendPid(client));
+      await client.query("SELECT 1");
+    });
+    await expect(broken).rejects.toThrow();
+    expect(await withOrg(pool, orgA, userA.id, async ({ orgId }) => orgId)).toBe(orgA);
   });
-  expect(await withOrg(single, orgA, userA.id, async ({ orgId }) => orgId)).toBe(orgA);
-  expect(spy).toHaveBeenCalledTimes(2);
-  await single.end();
+
+  test("ก่อนเริ่มงาน ต่อใหม่เองหนึ่งครั้ง", async () => {
+    const single = createPool(inject("database").appUrl);
+    const connect = single.connect.bind(single);
+    // ตัดหลังยืมมาแล้ว เหมือนการเชื่อมต่อที่ตายโดยยังไม่มีใครรู้
+    const spy = vi.spyOn(single, "connect").mockImplementationOnce(async () => {
+      const client = await connect();
+      await terminate(await backendPid(client));
+      return client;
+    });
+    expect(await withOrg(single, orgA, userA.id, async ({ orgId }) => orgId)).toBe(orgA);
+    expect(spy).toHaveBeenCalledTimes(2);
+    await single.end();
+  });
+});
+
+test("งานที่กลืนข้อผิดพลาดของฐานข้อมูลไม่ถูกรายงานว่าสำเร็จ", async () => {
+  const swallowed = withOrg(pool, orgA, userA.id, async ({ client }) => {
+    await client.query("SELECT 1 / 0").catch(() => {});
+  });
+  await expect(swallowed).rejects.toThrow("ไม่ถูกบันทึก");
 });

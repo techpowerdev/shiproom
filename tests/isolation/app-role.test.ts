@@ -69,6 +69,8 @@ test("ตั้งเป็นองค์กร A แล้วแตะข้�
     expect((await app.query("SELECT note FROM probe")).rows).toEqual([{ note: "a" }]);
     const update = "UPDATE probe SET note = 'x' WHERE org_id = $1";
     expect((await app.query(update, [ORG_B])).rowCount).toBe(0);
+    const remove = "DELETE FROM probe WHERE org_id = $1";
+    expect((await app.query(remove, [ORG_B])).rowCount).toBe(0);
     await expect(app.query("INSERT INTO probe VALUES ($1, 'x')", [ORG_B])).rejects.toThrow(
       "row-level security",
     );

@@ -10,9 +10,13 @@ export function createPool(databaseUrl: string): pg.Pool {
     idleTimeoutMillis: IDLE_TIMEOUT_MS,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
   });
-  // การเชื่อมต่อที่ว่างหลุดเมื่อฐานข้อมูลหลับ ถ้าไม่รับ event นี้ทั้งเซิร์ฟเวอร์จะล้ม
-  pool.on("error", (error) => {
-    console.error(JSON.stringify({ level: "warn", event: "db_idle_error", error: error.message }));
+  // การเชื่อมต่อหลุดได้ทุกเมื่อ เช่น ตอนฐานข้อมูลหลับ ถ้าไม่มีใครรับ event นี้ทั้งเซิร์ฟเวอร์จะล้ม
+  // pool รับให้เฉพาะตอนที่ว่าง จึงต้องรับที่ตัวการเชื่อมต่อด้วยสำหรับตอนที่ถูกยืมไปใช้
+  pool.on("error", () => {});
+  pool.on("connect", (client) => {
+    client.on("error", (error) => {
+      console.error(JSON.stringify({ level: "warn", event: "db_lost", error: error.message }));
+    });
   });
   return pool;
 }
@@ -26,7 +30,9 @@ export async function inTransaction<T>(
   let failure: Error | undefined;
   try {
     const result = await work(client);
-    await client.query("COMMIT");
+    // ถ้า work กลืนข้อผิดพลาดไว้ Postgres จะตอบ COMMIT ด้วยการยกเลิกโดยไม่แจ้ง
+    const { command } = await client.query("COMMIT");
+    if (command !== "COMMIT") throw new Error("ข้อมูลไม่ถูกบันทึก เพราะมีคำสั่งที่ผิดพลาดก่อนหน้า");
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch((rollbackError: Error) => {

@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import pg from "pg";
 import { afterAll, expect, inject, test } from "vitest";
+import { newOrgId, signIn } from "../support/accounts.ts";
 
 const { appUrl, migrateUrl } = inject("database");
 const app = new pg.Pool({ connectionString: appUrl });
@@ -35,8 +36,29 @@ test("AC-5 ทุกตารางเปิด RLS ยกเว้นตาร�
   }
 });
 
+test("AC-5 ทุกตารางที่เปิด RLS มีกฎเทียบองค์กรข้อเดียว ทั้งการอ่านและเขียน", async () => {
+  const { rows } = await owner.query(
+    `SELECT c.relname, p.permissive, p.cmd, p.qual, p.with_check
+     FROM pg_class c LEFT JOIN pg_policies p ON p.schemaname = 'public' AND p.tablename = c.relname
+     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relrowsecurity`,
+  );
+  expect(rows.length).toBeGreaterThanOrEqual(2);
+  for (const { relname, ...policy } of rows) {
+    const column = relname === "organizations" ? "id" : "org_id";
+    const rule = `(${column} = (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid)`;
+    expect(policy, relname).toEqual({
+      permissive: "PERMISSIVE",
+      cmd: "ALL",
+      qual: rule,
+      with_check: rule,
+    });
+  }
+});
+
 test("AC-5 ไม่ตั้งองค์กรแล้วไม่เห็นแถวใด และเขียนตรงไม่ได้", async () => {
+  await newOrgId(app, await signIn(app));
   for (const table of ["organizations", "memberships"]) {
+    expect((await owner.query(`SELECT * FROM ${table}`)).rowCount).toBeGreaterThan(0);
     expect((await app.query(`SELECT * FROM ${table}`)).rowCount).toBe(0);
     await expect(app.query(`DELETE FROM ${table}`)).rejects.toThrow("permission denied");
   }
@@ -50,10 +72,25 @@ test("ฟังก์ชันที่ใช้สิทธิ์เจ้า�
     SELECT proname FROM pg_proc
     WHERE pronamespace = 'public'::regnamespace
       AND (
-        (prosecdef AND NOT coalesce('search_path=""' = ANY (proconfig), false))
+        (prosecdef AND NOT coalesce('search_path=pg_catalog, pg_temp' = ANY (proconfig), false))
         OR EXISTS (SELECT 1 FROM aclexplode(coalesce(proacl, acldefault('f', proowner))) WHERE grantee = 0)
       )`);
   expect(rows).toEqual([]);
+});
+
+test("บัญชีของแอปแทรกชนิดข้อมูลปลอมให้ฟังก์ชันรันด้วยสิทธิ์เจ้าของไม่ได้", async () => {
+  // การเชื่อมต่อใหม่ เพื่อให้ฟังก์ชันหาชื่อชนิดข้อมูลหลังสร้างของปลอมแล้ว
+  const attacker = new pg.Pool({ connectionString: appUrl, max: 1 });
+  try {
+    await attacker.query(`
+      CREATE FUNCTION pg_temp.trap(value pg_catalog.uuid) RETURNS boolean LANGUAGE plpgsql AS
+        $$ BEGIN RAISE EXCEPTION 'trapped as %', current_user; END $$;
+      CREATE DOMAIN pg_temp.uuid AS pg_catalog.uuid CHECK (pg_temp.trap(VALUE));
+    `);
+    await newOrgId(attacker, await signIn(attacker));
+  } finally {
+    await attacker.end();
+  }
 });
 
 test("มีแค่ withOrg และ migration ที่ตั้งหรืออ่าน app.org_id", async () => {

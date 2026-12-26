@@ -94,7 +94,7 @@ Migration แรกของตารางข้อมูล ต่อจาก
 | `create_organization` | แฮช session, `create_key`, ชื่อ, เพดาน | สร้างองค์กรและสมาชิกที่เป็นเจ้าของใน transaction เดียว คืนผล `created`, `existing`, `name_conflict` หรือ `limit` พร้อมองค์กร |
 | `clean_up_accounts` | – | ลบ session ที่หมดอายุ และบัญชีที่ไม่อยู่ในองค์กรใด ล็อกอินครั้งล่าสุดเกิน 30 วัน และไม่มี session ที่ยังใช้ได้ |
 
-- ทุกตัวเป็น `SECURITY DEFINER` ของ `shiproom_migrate` กำหนด `search_path` ตายตัว ใช้ชื่อ schema เต็ม ถอน `EXECUTE` จาก `PUBLIC` แล้วให้เฉพาะ `shiproom_app`
+- ทุกตัวเป็น `SECURITY DEFINER` ของ `shiproom_migrate` กำหนด `search_path = pg_catalog, pg_temp` ใช้ชื่อ schema เต็ม ถอน `EXECUTE` จาก `PUBLIC` แล้วให้เฉพาะ `shiproom_app`
 - ทุกตัวที่รับแฮช session ตรวจวันหมดอายุเอง ไม่รอการลบ โดย `expires_at` คือค่าที่มาก่อนระหว่าง 30 วันจากใช้ล่าสุดกับ 90 วันจาก `created_at`
 - ตารางไม่ใช้ `FORCE ROW LEVEL SECURITY` เพราะฟังก์ชันต้องอ่านข้ามองค์กรแทนผู้ใช้ จึงห้ามแอปใช้บัญชีเจ้าของตาราง (AC-17)
 
