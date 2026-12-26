@@ -19,11 +19,11 @@
 - [x] สร้างโปรเจกต์ตาม [ADR-0001](../architecture/adr/0001-tech-stack.md)
 - [x] ตั้งคำสั่ง build, test, lint ให้ตรงกับ `AGENTS.md` และ `README.md`
 - [x] เปิดงาน `test` และ `e2e` ใน `.github/workflows/ci.yml` โดยใช้ Postgres จริง
-- [ ] สร้างป้าย `risk:green` ใน GitHub
+- [x] สร้างป้าย `risk:green` ใน GitHub
 - [x] ตั้ง `develop` เป็นกิ่งเริ่มต้นใน GitHub
 - [ ] ป้องกันกิ่ง `main` และ `develop`: ต้องผ่าน PR และการตรวจ `check`, `test`, `e2e`, `form`
 - [x] ระบบ migration, SQL สร้าง `shiproom_app` และเทสต์ว่าบัญชีนี้ข้าม RLS ไม่ได้
-- [ ] ตั้งฐานข้อมูลบน Neon ตาม [DEPLOYMENT](../operations/DEPLOYMENT.md#ตั้ง-staging-ครั้งแรก)
+- [x] ตั้งฐานข้อมูลบน Neon ตาม [DEPLOYMENT](../operations/DEPLOYMENT.md#ตั้ง-staging-ครั้งแรก)
 - [ ] deploy หน้าว่างและ `/healthz` ขึ้น Render ได้ และลองปล่อยให้หลับแล้วเรียกใหม่
 
 **จบเมื่อ:** เปิดหน้าว่างบน staging ได้ และ pull request ที่ทำเทสต์พังถูกกันไว้

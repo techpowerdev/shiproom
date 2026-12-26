@@ -1,7 +1,7 @@
 const APP_ENVS = ["development", "test", "staging", "production"] as const;
 type AppEnv = (typeof APP_ENVS)[number];
 
-export type Config = { appEnv: AppEnv; appUrl: URL; port: number };
+export type Config = { appEnv: AppEnv; appUrl: URL; databaseUrl: string; port: number };
 
 // ค่าที่ผิดต้องทำให้เซิร์ฟเวอร์ไม่เริ่ม ดีกว่าเดาค่าแล้วเปิดสิ่งที่ควรปิด
 export function readConfig(env: NodeJS.ProcessEnv): Config {
@@ -13,8 +13,10 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   const isDeployed = appEnv === "staging" || appEnv === "production";
   if (isDeployed && appUrl.protocol !== "https:") throw new Error("APP_URL ต้องเป็น https");
 
+  if (!env.DATABASE_URL) throw new Error("ต้องตั้ง DATABASE_URL");
+
   const port = Number(env.PORT || 3001);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT ไม่ถูกต้อง");
 
-  return { appEnv, appUrl, port };
+  return { appEnv, appUrl, databaseUrl: env.DATABASE_URL, port };
 }

@@ -11,7 +11,7 @@ export default defineConfig({
     { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
   ],
   webServer: {
-    command: "node src/server/main.ts",
+    command: "node --env-file-if-exists=.env tests/support/e2e-server.ts",
     url: `http://localhost:${PORT}/healthz`,
     env: { APP_ENV: "test", APP_URL: `http://localhost:${PORT}`, PORT: String(PORT) },
   },
