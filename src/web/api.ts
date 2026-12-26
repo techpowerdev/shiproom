@@ -6,7 +6,14 @@ export type Me = {
   orgs: { id: string; name: string; role: Role }[];
   create_org_blocked_by: CreateOrgBlock | null;
 };
-export type Org = { id: string; name: string; time_zone: string; role: Role };
+export type Project = { id: string; key: string; name: string };
+export type Org = {
+  id: string;
+  name: string;
+  time_zone: string;
+  role: Role;
+  projects: Project[];
+};
 export type OrgRef = { id: string; name: string };
 export type Member = { id: string; name: string; email: string; role: Role };
 export type Invite = { id: string; email: string; expires_at: string };

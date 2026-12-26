@@ -19,12 +19,17 @@ type OrgScreenProps<Data> = OrgPageProps & {
   load: (orgId: string) => Promise<Data>;
   /** refresh อ่านข้อมูลใหม่โดยไม่ล้างหน้าที่แสดงอยู่ */
   children: (data: Data, refresh: () => Promise<void>) => ReactNode;
+  /** แถวที่สองของแถบบน data ว่างระหว่างโหลด */
+  subBar?: (data: Data | undefined) => ReactNode;
+  loading?: ReactNode;
+  notFoundTitle?: string;
 };
 type State<Data> = { data?: Data; error?: unknown };
 
 /** โครงของทุกหน้าในองค์กร ใช้ key ที่ต่างกันต่อองค์กรเสมอ เพื่อไม่ให้ข้อมูลเดิมค้างตอนสลับ */
 export function OrgScreen<Data>(props: OrgScreenProps<Data>) {
-  const { me, orgId, reload, onSignedOut, load, children } = props;
+  const { me, orgId, reload, onSignedOut, load, children, subBar } = props;
+  const { loading = <Loading />, notFoundTitle = "ไม่พบองค์กรนี้" } = props;
   const [{ data, error }, setState] = useState<State<Data>>({});
   const latestRequest = useRef(0);
   const userId = me.user.id;
@@ -64,6 +69,7 @@ export function OrgScreen<Data>(props: OrgScreenProps<Data>) {
   return (
     <>
       <TopBar me={me} currentOrgId={orgId} />
+      {(data !== undefined || error === undefined) && subBar?.(data)}
       <main>
         {data !== undefined ? (
           <>
@@ -78,11 +84,11 @@ export function OrgScreen<Data>(props: OrgScreenProps<Data>) {
             {children(data, refresh)}
           </>
         ) : error instanceof RequestError && error.status === 404 ? (
-          <NotFound title="ไม่พบองค์กรนี้" />
+          <NotFound title={notFoundTitle} />
         ) : error ? (
           <ErrorPanel message={describeError(error)} onRetry={retry} />
         ) : (
-          <Loading />
+          loading
         )}
       </main>
     </>
