@@ -3,11 +3,13 @@ import { serve } from "@hono/node-server";
 import { assertSafeRole } from "../db/assert-safe-role.ts";
 import { createPool } from "../db/pool.ts";
 import { createApp } from "./app.ts";
+import { startCleanUp } from "./clean-up.ts";
 import { readConfig } from "./config.ts";
 
 const config = readConfig(process.env);
 const pool = createPool(config.databaseUrl);
 await assertSafeRole(pool);
+startCleanUp(pool);
 const webRoot = fileURLToPath(new URL("../../dist/web", import.meta.url));
 const app = createApp({ config, pool, webRoot });
 

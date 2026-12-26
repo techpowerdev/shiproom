@@ -1,8 +1,9 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, afterEach, beforeEach, expect, inject, test, vi } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
+import { signIn } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser, TEST_IP_HEADER } from "../support/browser.ts";
 
@@ -23,17 +24,7 @@ async function statuses(count: number, send: (index: number) => Promise<Response
   return result;
 }
 
-async function signedInBrowser() {
-  const token = randomBytes(32).toString("base64url");
-  const hash = createHash("sha256").update(token).digest();
-  await pool.query("SELECT sign_in_with_google($1, 'a@example.com', 'ทดสอบ', $2, NULL)", [
-    token,
-    hash,
-  ]);
-  const browser = new Browser(app, ORIGIN);
-  browser.cookies.set(SESSION, token);
-  return browser;
-}
+const signedInBrowser = async () => new Browser(app, ORIGIN).as(await signIn(pool));
 
 test("เส้นทางล็อกอินได้ 20 ครั้งต่อนาทีต่อ IP แล้วกลับมาใช้ได้ (AC-16)", async () => {
   const browser = new Browser(app, ORIGIN);

@@ -7,6 +7,7 @@ const STATUS = {
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  CONFLICT: 409,
   RATE_LIMITED: 429,
   INTERNAL: 500,
 } as const;
@@ -14,13 +15,23 @@ type ErrorCode = keyof typeof STATUS;
 
 export class ApiError extends HTTPException {
   readonly code: ErrorCode;
+  readonly details: unknown[] | undefined;
 
-  constructor(code: ErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string, details?: unknown[]) {
     super(STATUS[code], { message });
     this.code = code;
+    this.details = details;
   }
 }
 
-export function errorResponse(c: Context<AppEnv>, code: ErrorCode, message: string) {
-  return c.json({ error: { code, message, request_id: c.get("requestId") } }, STATUS[code]);
+export function errorResponse(
+  c: Context<AppEnv>,
+  code: ErrorCode,
+  message: string,
+  details?: unknown[],
+) {
+  return c.json(
+    { error: { code, message, details, request_id: c.get("requestId") } },
+    STATUS[code],
+  );
 }

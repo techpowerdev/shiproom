@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { safeNextPath } from "../../src/server/auth/next-path.ts";
+import { safeNextPath } from "../../src/domain/next-path.ts";
 
 const appUrl = new URL("https://shiproom.example");
 

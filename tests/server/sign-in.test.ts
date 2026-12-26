@@ -48,7 +48,7 @@ async function signInWithOrg(browser: Browser) {
   const hash = createHash("sha256")
     .update(browser.cookies.get(SESSION) ?? "")
     .digest();
-  await createOrg(pool, { id: "", googleSub: "", hash });
+  await createOrg(pool, { hash });
 }
 
 test("คนใหม่ล็อกอินแล้วไปหน้าสร้างองค์กร และได้ session ที่ใช้ได้", async () => {

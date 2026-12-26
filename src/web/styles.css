@@ -1,9 +1,24 @@
-/* ค่าสีมาจาก docs/design/DESIGN-SYSTEM.md เพิ่มเมื่อมีหน้าที่ใช้ */
+/* ค่าทั้งหมดมาจาก docs/design/DESIGN-SYSTEM.md เพิ่มเมื่อมีหน้าที่ใช้ */
 :root {
   color-scheme: light dark;
   --color-bg: light-dark(#ffffff, #121317);
+  --color-surface: light-dark(#ffffff, #1d1f26);
   --color-text: light-dark(#14161c, #eeeff3);
   --color-text-muted: light-dark(#595e6b, #a6aab7);
+  --color-line: light-dark(#d9dbe1, #353843);
+  --color-control: light-dark(#7f8492, #767b8a);
+  --color-brand: light-dark(#1746d1, #16308c);
+  --color-brand-deep: light-dark(#0f37ae, #0f2369);
+  --color-link: light-dark(#1746d1, #8ea9ff);
+  --color-primary: #ffd42a;
+  --color-on-primary: #14161c;
+  --color-on-brand: #ffffff;
+  --color-danger: light-dark(#c4161c, #ff8a84);
+  --touch-size: 44px;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
@@ -11,14 +26,33 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font:
-    16px / 1.5 Anuphan,
+    16px / 1.5 "Anuphan Variable",
     "Noto Sans Thai",
     system-ui,
     sans-serif;
+  overflow-wrap: anywhere;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+/* เหลืองซ้อนเข้ม เห็นได้ทั้งบนพื้นขาวและน้ำเงิน */
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-on-primary);
 }
 
 main {
+  max-width: 960px;
+  margin: 0 auto;
   padding: 24px 16px;
+}
+
+.narrow {
+  max-width: 420px;
 }
 
 h1 {
@@ -27,7 +61,236 @@ h1 {
   line-height: 1.2;
 }
 
+h1:focus {
+  outline: none;
+  box-shadow: none;
+}
+
 p {
   margin: 8px 0 0;
   color: var(--color-text-muted);
+}
+
+a {
+  color: var(--color-link);
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+form {
+  margin-top: 24px;
+}
+
+label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+input {
+  width: 100%;
+  min-height: var(--touch-size);
+  padding: 8px 12px;
+  border: 1px solid var(--color-control);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: inherit;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.notice {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-size);
+  margin-top: 16px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-control);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--color-text);
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button.primary {
+  width: 100%;
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.button.primary:hover {
+  border-color: var(--color-on-primary);
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px;
+  background: var(--color-brand);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-size);
+  color: var(--color-on-brand);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.menu {
+  position: relative;
+}
+
+.org-menu {
+  min-width: 0;
+}
+
+.account-menu {
+  margin-left: auto;
+}
+
+.menu-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: var(--touch-size);
+  min-height: var(--touch-size);
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-on-brand);
+  cursor: pointer;
+}
+
+.org-menu .menu-button {
+  padding: 4px 12px;
+  background: var(--color-brand-deep);
+}
+
+.org-menu .menu-button::after {
+  content: "";
+  flex: none;
+  border: 5px solid transparent;
+  border-top-color: currentcolor;
+  transform: translateY(3px);
+}
+
+.menu-panel {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(280px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+
+.account-menu .menu-panel {
+  right: 0;
+  left: auto;
+  padding: 16px;
+}
+
+.menu-panel a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--touch-size);
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.menu-panel a:hover {
+  text-decoration: underline;
+}
+
+.account {
+  margin: 0;
+}
+
+.account strong {
+  color: var(--color-text);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-on-brand);
+  color: light-dark(#1746d1, #16308c);
+  font-weight: 700;
+}
+
+@media (max-width: 420px) {
+  .org-menu {
+    position: static;
+  }
+
+  .top-bar {
+    position: relative;
+  }
+
+  .org-menu .menu-panel {
+    left: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:active {
+    transform: none;
+  }
 }
