@@ -44,7 +44,7 @@ test("สมาชิกของ A เข้าถึงองค์กร B �
   const invite = await newInvite(pool, userB, orgB, "waiting-for-b@example.com");
   const project = await newProject(pool, userB, orgB, "BBB");
   await addCard(pool, userB, orgB, project.id);
-  const ids = { user: member.id, invite: invite.id, project: project.id };
+  const ids = { user: member.id, invite: invite.id, project: project.id, no: "1" };
   expect(await probe(app, ids)).toEqual([]);
 });
 

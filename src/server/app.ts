@@ -17,6 +17,7 @@ import type { AppEnv } from "./types.ts";
 
 const NOT_FOUND_MESSAGE = "ไม่พบสิ่งที่ขอ";
 const MAX_BODY_BYTES = 64 * 1024;
+const BUSY_RETRY_SECONDS = 2;
 
 export type AppDependencies = { config: Config; pool: pg.Pool; webRoot: string };
 
@@ -83,6 +84,10 @@ export function createApp({ config, pool, webRoot }: AppDependencies) {
           return errorResponse(c, "FORBIDDEN", "เฉพาะเจ้าขององค์กรทำได้");
       }
     }
+    if (isLockTimeout(error)) {
+      c.header("Retry-After", String(BUSY_RETRY_SECONDS));
+      return errorResponse(c, "BUSY", "มีคนอื่นกำลังแก้โปรเจกต์นี้อยู่ รอสักครู่แล้วลองใหม่");
+    }
     console.error(
       JSON.stringify({ level: "error", request_id: c.get("requestId"), error: error.stack }),
     );
@@ -91,3 +96,6 @@ export function createApp({ config, pool, webRoot }: AppDependencies) {
 
   return app;
 }
+
+// รอล็อกนานเกิน lock_timeout ทั้งคำสั่งถูกยกเลิกแล้ว จึงส่งใหม่ได้
+const isLockTimeout = (error: Error) => "code" in error && error.code === "55P03";

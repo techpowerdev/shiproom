@@ -27,11 +27,10 @@ export async function addCard(
   title = "การ์ดทดสอบ",
 ): Promise<Card> {
   const outcome = await withOrg(pool, orgId, user.id, (context) =>
-    createCard(context, projectId, {
+    createCard({ ...context, actorName: "ทดสอบ" }, projectId, {
       title,
       type: "build",
       createKey: randomUUID(),
-      actorName: "ทดสอบ",
       limit: 1000,
     }),
   );

@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import type pg from "pg";
-import { createCard, listCards } from "../db/cards.ts";
-import { createProject, getProject, ProjectNotFoundError, renameProject } from "../db/projects.ts";
-import { isUuid, withOrg } from "../db/with-org.ts";
-import { MAX_OPEN_CARDS, parseCardTitle, parseCreatableCardType } from "../domain/cards.ts";
+import { readBoardCards } from "../db/cards.ts";
+import { createProject, getProject, renameProject } from "../db/projects.ts";
+import { withOrg } from "../db/with-org.ts";
 import { MAX_PROJECTS_PER_ORG, parseProjectKey, parseProjectName } from "../domain/projects.ts";
 import { readFields } from "./body.ts";
+import { CARDS_PER_PAGE, cardRoutes, requireProjectId } from "./cards.ts";
+import { writeCursor } from "./cursor.ts";
 import { ApiError } from "./errors.ts";
-import { readIdempotencyKey } from "./idempotency.ts";
 import { requireOwner } from "./members.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -55,7 +55,8 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
     const { user } = c.get("session");
     const board = await withOrg(pool, c.req.param("org"), user.id, async (context) => {
       const project = await getProject(context, requireProjectId(c.req.param("project")));
-      return { project, cards: await listCards(context, project.id) };
+      const { cards, next, doneTotal } = await readBoardCards(context, project.id, CARDS_PER_PAGE);
+      return { project, cards, done: { total: doneTotal, next_cursor: writeCursor(next) } };
     });
     return c.json(board);
   });
@@ -74,51 +75,7 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
     return c.json({ project });
   });
 
-  routes.post("/:org/projects/:project/actions/create_card", async (c) => {
-    const { user } = c.get("session");
-    const body = await readFields(c);
-    const outcome = await withOrg(pool, c.req.param("org"), user.id, async (context) => {
-      const { id } = await getProject(context, requireProjectId(c.req.param("project")));
-      const createKey = readIdempotencyKey(c);
-      const title = parseCardTitle(body.title);
-      if (!title) {
-        throw new ApiError(
-          "VALIDATION_FAILED",
-          "ใส่ชื่อการ์ด 1–200 ตัวอักษรในบรรทัดเดียว และไม่มีอักขระพิเศษที่มองไม่เห็น",
-          [{ field: "title" }],
-        );
-      }
-      const type = parseCreatableCardType(body.type);
-      if (!type) {
-        throw new ApiError("VALIDATION_FAILED", "เลือกประเภทเป็นงานสร้างหรือทั่วไป", [{ field: "type" }]);
-      }
-      const card = { title, type, createKey, actorName: user.name, limit: MAX_OPEN_CARDS };
-      return createCard(context, id, card);
-    });
-    switch (outcome.result) {
-      case "created":
-        return c.json({ card: outcome.card }, 201);
-      case "existing":
-        return c.json({ card: outcome.card });
-      case "idempotency_mismatch": {
-        const { number, title } = outcome.card;
-        throw new ApiError("CONFLICT", "คำสั่งนี้เพิ่มการ์ดอื่นไปแล้ว", [
-          { reason: outcome.result, card: { number, title } },
-        ]);
-      }
-      case "limit":
-        throw new ApiError(
-          "CONFLICT",
-          `มีการ์ดที่ยังไม่เสร็จครบ ${MAX_OPEN_CARDS.toLocaleString("en")} ใบแล้ว ทำการ์ดเดิมให้เสร็จก่อน`,
-          [{ reason: outcome.result }],
-        );
-    }
-  });
+  routes.route("/", cardRoutes({ pool }));
 
   return routes;
-}
-
-function requireProjectId(id: string): string {
-  if (!isUuid(id)) throw new ProjectNotFoundError();
-  return id;
 }
