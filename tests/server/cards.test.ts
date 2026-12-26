@@ -7,6 +7,7 @@ import { withOrg } from "../../src/db/with-org.ts";
 import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
+import { whileLocked } from "../support/locks.ts";
 import { addCard, newProject } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
@@ -909,31 +910,6 @@ test("เปิดการ์ดที่เสร็จแล้วใหม�
   expect((await returned()).returned_count).toBe(2);
 });
 
-/** ถือล็อกของโปรเจกต์ไว้ระหว่าง work เหมือนมีคำสั่งอื่นที่ยังไม่จบ */
-async function whileLocked<T>(work: () => Promise<T>): Promise<T> {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT 1 FROM projects WHERE id = $1 FOR UPDATE", [projectId]);
-    return await work();
-  } finally {
-    await client.query("ROLLBACK");
-    client.release();
-  }
-}
-async function waitForLockQueue(count: number) {
-  await expect
-    .poll(async () => {
-      const { rows } = await db.query(
-        `SELECT count(DISTINCT l.pid)::integer AS count
-         FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-         WHERE a.datname = current_database() AND NOT l.granted`,
-      );
-      return rows[0].count;
-    })
-    .toBeGreaterThanOrEqual(count);
-}
-
 test("คนที่ถูกเอาออกระหว่างรอคิวได้ 404 ทุกคำสั่ง และข้อมูลไม่เปลี่ยน (AC-23)", async () => {
   await seed(2);
   const [a] = await addSubtasks(1, ["ก"]);
@@ -944,16 +920,16 @@ test("คนที่ถูกเอาออกระหว่างรอค�
     ["create_card", { title: "ใหม่", type: "build" }],
   ];
   await expectUnchanged(async () => {
-    const { removed, sent } = await whileLocked(async () => {
+    const { removed, sent } = await whileLocked(db, projectId, async (waitForQueue) => {
       // การเอาออกเข้าคิวก่อน จึงได้ทำก่อนคำสั่งอื่น
       const asOwner = new Browser(app, ORIGIN).as(owner);
       const removed = asOwner.request(`/api/v1/orgs/${orgId}/members/${member.id}`, {
         method: "DELETE",
         headers: { Origin: ORIGIN },
       });
-      await waitForLockQueue(1);
+      await waitForQueue(1);
       const sent = Promise.all(commands.map(([name, body]) => act(name, body)));
-      await waitForLockQueue(commands.length + 1);
+      await waitForQueue(commands.length + 1);
       // ห่อไว้ในอ็อบเจกต์ ไม่อย่างนั้นจะรอคำตอบก่อนปล่อยล็อก
       return { removed, sent };
     });
@@ -978,7 +954,7 @@ test("รอคิวนานเกินได้ 503 พร้อม Retry-Af
     ["create_card", { title: "ใหม่", type: "build" }],
   ];
   await expectUnchanged(async () => {
-    const responses = await whileLocked(() =>
+    const responses = await whileLocked(db, projectId, () =>
       Promise.all(commands.map(([name, body]) => act(name, body))),
     );
     for (const response of responses) {

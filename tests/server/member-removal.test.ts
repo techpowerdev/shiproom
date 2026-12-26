@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeEach, expect, inject, test } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
+import { lockAllProjects } from "../../src/db/projects.ts";
+import { withOrg } from "../../src/db/with-org.ts";
 import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
+import { whileLocked } from "../support/locks.ts";
 import { addCard, newProject } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
@@ -61,30 +64,6 @@ const isMember = async () =>
       member.id,
     ])
   ).rowCount === 1;
-
-/** ถือล็อกของโปรเจกต์ไว้ระหว่าง work เหมือนมีคำสั่งอื่นที่ยังไม่จบ */
-async function whileLocked<T>(work: () => Promise<T>, projects = [projectId]): Promise<T> {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT 1 FROM projects WHERE id = ANY ($1::uuid[]) FOR UPDATE", [projects]);
-    return await work();
-  } finally {
-    await client.query("ROLLBACK");
-    client.release();
-  }
-}
-const waitForLockQueue = (count: number) =>
-  expect
-    .poll(async () => {
-      const { rows } = await db.query(
-        `SELECT count(DISTINCT l.pid)::integer AS count
-         FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-         WHERE a.datname = current_database() AND NOT l.granted`,
-      );
-      return rows[0].count;
-    })
-    .toBeGreaterThanOrEqual(count);
 
 test("เอาออกแล้วการ์ดทุกโปรเจกต์ไม่มีผู้รับผิดชอบ รวมที่ลบแล้ว แต่องค์กรอื่นไม่เปลี่ยน (AC-13)", async () => {
   const second = await newProject(pool, owner, orgId, "TEA");
@@ -143,7 +122,7 @@ test("คนที่ถือการ์ด 5,000 ใบถูกเอาอ�
 test("เอาเจ้าของหรือคนที่ไม่ได้อยู่ออกไม่สำเร็จ โดยไม่รอล็อกและไม่มีอะไรเปลี่ยน (AC-13)", async () => {
   await addCard(pool, owner, orgId, projectId);
   await post(`${orgId}/projects/${projectId}/actions/assign_cards`, { cards: [1], user: owner.id });
-  await whileLocked(async () => {
+  await whileLocked(db, projectId, async () => {
     expect((await remove(asOwner, owner.id)).status).toBe(409);
     expect((await remove(asOwner, randomUUID())).status).toBe(404);
     expect((await remove(asMember, owner.id)).status).toBe(403);
@@ -155,14 +134,14 @@ test("เอาเจ้าของหรือคนที่ไม่ได�
 
 test("มอบหมายพร้อมกับเอาคนนั้นออก ไม่เหลือการ์ดที่คนนั้นถือ (AC-13)", async () => {
   for (let i = 0; i < 6; i++) await addCard(pool, owner, orgId, projectId);
-  const { sent } = await whileLocked(async () => {
+  const { sent } = await whileLocked(db, projectId, async (waitForQueue) => {
     // สลับลำดับเข้าคิว ให้มีทั้งมอบหมายก่อนและหลังการเอาออก
     const requests = [assign(projectId, [1]), assign(projectId, [2]), assign(projectId, [3])];
-    await waitForLockQueue(3);
+    await waitForQueue(3);
     requests.push(remove());
-    await waitForLockQueue(4);
+    await waitForQueue(4);
     requests.push(assign(projectId, [4]), assign(projectId, [5]), assign(projectId, [6]));
-    await waitForLockQueue(7);
+    await waitForQueue(7);
     return { sent: Promise.all(requests) };
   });
   const statuses = (await sent).map(({ status }) => status);
@@ -180,12 +159,12 @@ test("สร้างโปรเจกต์ใหม่แล้วมอบ�
     await addCard(pool, owner, orgId, project.id);
     return assign(project.id, [1]);
   };
-  const { removing, creating } = await whileLocked(async () => {
+  const { removing, creating } = await whileLocked(db, projectId, async (waitForQueue) => {
     const removing = remove();
-    await waitForLockQueue(1);
+    await waitForQueue(1);
     // ต้องรอการเอาออกก่อน จึงมอบหมายให้คนที่ออกไปแล้วไม่ได้
     const creating = create();
-    await waitForLockQueue(2);
+    await waitForQueue(2);
     return { removing, creating };
   });
   expect((await removing).status).toBe(204);
@@ -196,9 +175,9 @@ test("สร้างโปรเจกต์ใหม่แล้วมอบ�
 test("ผู้สั่งออกจากระบบระหว่างรอล็อก ได้ 401 และไม่มีอะไรเปลี่ยน (AC-13)", async () => {
   await addCard(pool, owner, orgId, projectId);
   await assign(projectId, [1]);
-  const { removing } = await whileLocked(async () => {
+  const { removing } = await whileLocked(db, projectId, async (waitForQueue) => {
     const removing = remove();
-    await waitForLockQueue(1);
+    await waitForQueue(1);
     await db.query("DELETE FROM sessions WHERE user_id = $1", [owner.id]);
     return { removing };
   });
@@ -213,7 +192,7 @@ test("รอล็อกนานเกิน ได้ 503 พร้อม Retr
 }, async () => {
   await addCard(pool, owner, orgId, projectId);
   await assign(projectId, [1]);
-  const response = await whileLocked(() => remove());
+  const response = await whileLocked(db, projectId, () => remove());
   expect(response.status).toBe(503);
   expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
   expect(await isMember()).toBe(true);
@@ -227,19 +206,29 @@ test("รอล็อกหลายโปรเจกต์ต่อกัน �
 }, async () => {
   const second = await newProject(pool, owner, orgId, "TEA");
   const [first, last] = [projectId, second.id].sort() as [string, string];
-  const { removing } = await whileLocked(async () => {
-    const removing = whileLocked(async () => {
+  const { removing } = await whileLocked(db, last, async () => {
+    const removing = whileLocked(db, first, async (waitForQueue) => {
       const removing = remove();
-      await waitForLockQueue(1);
+      await waitForQueue(1);
       await new Promise((resolve) => setTimeout(resolve, 3000));
       return { removing };
-    }, [first]);
+    });
     const started = Date.now();
     const response = await (await removing).removing;
     // รอใบแรก 3 วินาทีแล้ว จึงเหลือให้ใบที่สองไม่ถึง 5 วินาที
     expect(Date.now() - started).toBeLessThan(6500);
     return { removing: response };
-  }, [last]);
+  });
   expect(removing.status).toBe(503);
   expect(await isMember()).toBe(true);
+});
+
+test("จำกัดเวลาเฉพาะตอนรอล็อก การแก้การ์ดหลังจากนั้นใช้ค่าเดิม (AC-13)", async () => {
+  const setting = await withOrg(pool, orgId, owner.id, async (context) => {
+    await context.client.query("SET LOCAL statement_timeout = '77s'");
+    await lockAllProjects(context);
+    const { rows } = await context.client.query("SHOW statement_timeout");
+    return rows[0].statement_timeout;
+  });
+  expect(setting).toBe("77s");
 });
