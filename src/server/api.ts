@@ -6,6 +6,7 @@ import { Google } from "./auth/google.ts";
 import { googleRoutes } from "./auth/routes.ts";
 import { clearSessionCookie, requireSession } from "./auth/session.ts";
 import type { Config } from "./config.ts";
+import { ApiError } from "./errors.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -18,7 +19,12 @@ export function createApi({ config, pool }: { config: Config; pool: pg.Pool }) {
   const google = new Google(config.google, redirectUri);
 
   const authPerIp = new RateLimiter(AUTH_REQUESTS_PER_IP);
-  api.use("/auth/*", async (c, next) => {
+  api.use("/auth/google/*", async (c, next) => {
+    // รูปหรือ iframe ในเว็บอื่นเปิดเส้นทางนี้ไม่ได้ จึงใช้โควตาของผู้ใช้จนหมดไม่ได้
+    const destination = c.req.header("Sec-Fetch-Dest");
+    if (destination && destination !== "document") {
+      throw new ApiError("FORBIDDEN", "ต้องเปิดเป็นหน้าเว็บ");
+    }
     authPerIp.consume(c, c.get("clientIp"));
     await next();
   });

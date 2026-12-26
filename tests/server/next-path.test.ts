@@ -7,6 +7,9 @@ test.each([
   ["/o/abc?tab=1#card", "/o/abc?tab=1#card"],
   ["/o/../x", "/x"],
   ["/apiary", "/apiary"],
+  ["/%2F%2Fevil.example", "/%2F%2Fevil.example"],
+  ["/%5Cevil.example", "/%5Cevil.example"],
+  ["/?q=\\", "/?q=%5C"],
   ["/งาน", "/%E0%B8%87%E0%B8%B2%E0%B8%99"],
 ])("%j ไปที่ %j", (raw, expected) => {
   expect(safeNextPath(raw, appUrl)).toBe(expected);
@@ -33,6 +36,7 @@ test.each([
   "/%",
   `/${"a".repeat(2000)}`,
   `/${"ก".repeat(300)}`,
+  `/?${"\\".repeat(1990)}`,
 ])("%j กลายเป็นหน้าแรก", (raw) => {
   expect(safeNextPath(raw, appUrl)).toBe("/");
 });

@@ -35,6 +35,7 @@ test.each([
   ["APP_URL ไม่ใช่ URL", { APP_URL: "staging.example.com" }],
   ["APP_URL ไม่ใช่ https บนระบบจริง", { APP_URL: "http://staging.example.com" }],
   ["DATABASE_URL ว่าง", { DATABASE_URL: "" }],
+  ["CLIENT_IP_HEADER ว่างบนระบบจริง", { CLIENT_IP_HEADER: "" }],
   ["GOOGLE_CLIENT_ID ว่าง", { GOOGLE_CLIENT_ID: "" }],
   ["GOOGLE_CLIENT_SECRET ว่าง", { GOOGLE_CLIENT_SECRET: " " }],
   ["PORT ไม่ใช่ตัวเลข", { PORT: "abc" }],

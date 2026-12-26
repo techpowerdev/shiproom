@@ -11,7 +11,8 @@ export function safeNextPath(raw: string | undefined, appUrl: URL): string {
   // ตรวจหลังแยก URL แล้ว เพราะ "/.//evil.example" กลายเป็น "//evil.example"
   if (url.pathname.startsWith("//") || isApiPath(url.pathname)) return HOME;
   // วัดหลังเข้ารหัสแล้ว เพราะภาษาไทยยาวขึ้น 9 เท่า และคุกกี้ที่เกิน 4 KB เบราว์เซอร์ไม่เก็บ
-  const path = url.pathname + url.search + url.hash;
+  // ส่วน "\\" ใน query ไม่ถูกเข้ารหัสให้ และยาวเป็นสองเท่าเมื่ออยู่ใน JSON ของคุกกี้
+  const path = (url.pathname + url.search + url.hash).replaceAll("\\", "%5C");
   return path.length > MAX_LENGTH ? HOME : path;
 }
 

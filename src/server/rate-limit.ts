@@ -13,20 +13,21 @@ export class RateLimiter {
     this.#limit = limitPerMinute;
   }
 
-  /** ปฏิเสธถ้าครบโควตาแล้ว ไม่อย่างนั้นนับหนึ่งครั้ง */
-  consume(c: Context, key: string): void {
-    this.rejectIfFull(c, key);
-    this.count(key);
+  /**
+   * นับหนึ่งครั้ง หรือปฏิเสธถ้าครบโควตาแล้ว ต้องเรียกก่อนงานที่ต้องการปกป้อง
+   * ถ้ารู้ทีหลังว่าไม่ควรนับ ให้เรียกฟังก์ชันที่คืนมาเพื่อคืนโควตา
+   */
+  consume(c: Context, key: string): () => void {
+    this.#roll();
+    const counts = this.#counts;
+    const used = counts.get(key) ?? 0;
+    if (used >= this.#limit) this.#reject(c);
+    counts.set(key, used + 1);
+    // คืนเข้าตารางของนาทีที่นับไว้ ถ้าขึ้นนาทีใหม่แล้วจึงไม่มีผล
+    return () => counts.set(key, (counts.get(key) ?? 1) - 1);
   }
 
-  count(key: string): void {
-    this.#roll();
-    this.#counts.set(key, (this.#counts.get(key) ?? 0) + 1);
-  }
-
-  rejectIfFull(c: Context, key: string): void {
-    this.#roll();
-    if ((this.#counts.get(key) ?? 0) < this.#limit) return;
+  #reject(c: Context): never {
     const waitMs = this.#windowStart + WINDOW_MS - Date.now();
     c.header("Retry-After", String(Math.max(1, Math.ceil(waitMs / 1000))));
     throw new ApiError("RATE_LIMITED", "เรียกถี่เกินไป รอสักครู่แล้วลองใหม่");

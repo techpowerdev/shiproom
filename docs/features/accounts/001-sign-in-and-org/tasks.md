@@ -4,7 +4,7 @@
 
 เริ่มได้เมื่อ M0 เสร็จ และ `spec.md` เป็น `Approved`
 
-**เจ้าของโปรเจกต์ต้องเตรียมก่อน T9:** สร้าง OAuth client ใน Google Cloud Console โดยใช้ redirect URI ตาม `.env.example` แล้วใส่ค่าของ Google และ `ALLOWED_OWNER_EMAILS` ในที่เก็บความลับของ Render ห้ามส่งค่าในแชตหรือเขียนใน repo
+**เจ้าของโปรเจกต์ต้องเตรียมก่อนรวม PR ที่ 2:** สร้าง OAuth client ใน Google Cloud Console โดยใช้ redirect URI ตาม `.env.example` แล้วใส่ค่าของ Google และ `ALLOWED_OWNER_EMAILS` ในที่เก็บความลับของ Render ห้ามส่งค่าในแชตหรือเขียนใน repo
 
 สเปกเดียวแต่แบ่งเป็น 3 PR เพื่อให้ตรวจไหว ทุก PR อ้าง `[accounts/001]` และรวมตามลำดับ
 

@@ -42,7 +42,19 @@ REVOKE shiproom_migrate FROM CURRENT_USER;
 COMMIT;
 ```
 
-ผลของ `DELETE` คือจำนวน session ที่ยกเลิก ถ้าได้ 0 แปลว่าอีเมลไม่ตรงหรือไม่มี session เหลือ ถ้าต้องยกเลิกของทุกคน ให้ตัดบรรทัด `WHERE` ออก
+ผลของ `DELETE` คือจำนวน session ที่ยกเลิก ถ้าได้ 0 แปลว่าอีเมลไม่ตรงหรือไม่มี session เหลือ
+
+ถ้าต้องยกเลิกของทุกคน เช่น คุกกี้รั่วหลายคน ใช้ชุดนี้แทน
+
+```sql
+BEGIN;
+GRANT shiproom_migrate TO CURRENT_USER;
+SET LOCAL ROLE shiproom_migrate;
+DELETE FROM public.sessions;
+RESET ROLE;
+REVOKE shiproom_migrate FROM CURRENT_USER;
+COMMIT;
+```
 
 ถ้าสงสัยว่าบัญชี Google ถูกยึด การยกเลิก session ไม่พอ เพราะคนที่ยึดล็อกอินใหม่ได้ ต้องกู้บัญชี Google ก่อน
 

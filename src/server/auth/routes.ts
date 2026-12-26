@@ -61,8 +61,9 @@ export function googleRoutes({ pool, google, appUrl }: Dependencies) {
       const { token, hash } = newSessionToken();
       await signInWithGoogle(pool, identity, hash, readSessionHash(c));
       setSessionCookie(c, token);
-      const memberships = await listMemberships(pool, hash);
-      return goTo(c, memberships.length > 0 ? next : "/welcome");
+      // ล็อกอินสำเร็จแล้ว ถ้าอ่านองค์กรไม่ได้ต้องไม่บอกว่าล้มเหลว ให้หน้าปลายทางอ่านใหม่เอง
+      const memberships = await listMemberships(pool, hash).catch(() => null);
+      return goTo(c, memberships?.length === 0 ? "/welcome" : next);
     } catch (error) {
       return goToSignIn(c, failureOf(c, error), next);
     }

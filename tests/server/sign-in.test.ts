@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, inject, test, vi } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
@@ -242,6 +245,39 @@ test("ต่อ Google ไม่ติดเลย (AC-14)", async () => {
   const closed = createTestApp({ pool, env: { TEST_GOOGLE_ISSUER_URL: "http://127.0.0.1:1" } });
   const response = await new Browser(closed, ORIGIN).request("/api/v1/auth/google");
   expect(location(response)).toBe(`${ORIGIN}/sign-in?error=google_unavailable&next=%2F`);
+});
+
+test("Google รับการเชื่อมต่อแล้วเงียบ ไม่ทำให้หน้าล็อกอินค้าง (AC-14)", async () => {
+  const silent = createServer(() => {}).listen(0, "127.0.0.1");
+  await once(silent, "listening");
+  const issuer = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout(50));
+  try {
+    const waiting = createTestApp({ pool, env: { TEST_GOOGLE_ISSUER_URL: issuer } });
+    const response = await new Browser(waiting, ORIGIN).request("/api/v1/auth/google");
+    expect(location(response)).toBe(`${ORIGIN}/sign-in?error=google_unavailable&next=%2F`);
+    expect(spy).toHaveBeenCalledWith(10_000);
+  } finally {
+    spy.mockRestore();
+    silent.closeAllConnections();
+    silent.close();
+  }
+});
+
+test("ล็อกอินสำเร็จแล้วแต่อ่านองค์กรไม่ได้ ไม่บอกว่าล็อกอินล้มเหลว", async () => {
+  const browser = newBrowser();
+  const callback = await browser.startSignIn("/o/abc");
+  const connect = pool.connect.bind(pool);
+  let calls = 0;
+  const spy = vi.spyOn(pool, "connect").mockImplementation(() => {
+    // ครั้งแรกคือการสร้าง session
+    if (++calls > 1) throw new Error("ต่อไม่ได้");
+    return connect();
+  });
+  const response = await browser.request(callback).finally(() => spy.mockRestore());
+  expect(location(response)).toBe(`${ORIGIN}/o/abc`);
+  expect((await browser.request("/api/v1/me")).status).toBe(200);
 });
 
 test("log ของการล็อกอินที่ไม่สำเร็จไม่มีข้อมูลลับหรือข้อมูลส่วนตัว", async () => {

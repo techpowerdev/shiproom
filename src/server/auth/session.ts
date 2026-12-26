@@ -3,7 +3,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { CookieOptions } from "hono/utils/cookie";
 import type pg from "pg";
-import { findSessionUser } from "../../db/accounts.ts";
+import { findSessionUser, type SessionUser } from "../../db/accounts.ts";
 import { ApiError } from "../errors.ts";
 import { RateLimiter } from "../rate-limit.ts";
 import type { AppEnv } from "../types.ts";
@@ -11,7 +11,7 @@ import type { AppEnv } from "../types.ts";
 const COOKIE = "__Host-session";
 const MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
 const TOKEN = /^[\w-]{43}$/;
-const REQUESTS_PER_USER = 300;
+const REQUESTS_PER_MINUTE = 300;
 const INVALID_SESSIONS_PER_IP = 60;
 
 export const HOST_COOKIE = {
@@ -43,23 +43,31 @@ export function clearSessionCookie(c: Context): void {
 }
 
 export function requireSession(pool: pg.Pool): MiddlewareHandler<AppEnv> {
-  const perUser = new RateLimiter(REQUESTS_PER_USER);
+  const perSessionOrUser = new RateLimiter(REQUESTS_PER_MINUTE);
   const invalidPerIp = new RateLimiter(INVALID_SESSIONS_PER_IP);
 
   return async (c, next) => {
-    // เกินแล้วต้องไม่ถึงฐานข้อมูล ไม่อย่างนั้นคนนอกส่งคุกกี้มั่วมาถล่มฐานข้อมูลได้
-    invalidPerIp.rejectIfFull(c, c.get("clientIp"));
+    // นับก่อนเรียกฐานข้อมูลเสมอ คำขอที่ส่งมาพร้อมกันจึงไม่ทะลุโควตา
+    const refund = invalidPerIp.consume(c, c.get("clientIp"));
     const hash = readSessionHash(c);
-    if (!hash) throw unauthenticated();
-
-    const user = await findSessionUser(pool, hash);
-    if (!user) {
-      // ไม่ลบคุกกี้ที่นี่ เพราะคำตอบที่มาช้าอาจลบคุกกี้ใหม่ที่เพิ่งได้จากการล็อกอิน
-      invalidPerIp.count(c.get("clientIp"));
+    if (!hash) {
+      refund();
       throw unauthenticated();
     }
+    let user: SessionUser | null;
+    try {
+      perSessionOrUser.consume(c, hash.toString("hex"));
+      user = await findSessionUser(pool, hash);
+    } catch (error) {
+      refund();
+      throw error;
+    }
+    // ไม่ลบคุกกี้ที่นี่ เพราะคำตอบที่มาช้าอาจลบคุกกี้ใหม่ที่เพิ่งได้จากการล็อกอิน
+    if (!user) throw unauthenticated();
+    refund();
 
-    perUser.consume(c, user.id);
+    // คนหนึ่งมีได้หลาย session จึงนับรวมต่อคนอีกชั้น
+    perSessionOrUser.consume(c, user.id);
     c.set("session", { hash, user });
     await next();
   };

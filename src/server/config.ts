@@ -39,6 +39,9 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error("TEST_GOOGLE_ISSUER_URL ใช้ได้เฉพาะ APP_ENV=test บน localhost");
   }
 
+  // ถ้าว่างบนระบบจริง ทุกคนที่ผ่าน proxy จะใช้โควตาเดียวกัน คนเดียวก็ทำให้คนอื่นล็อกอินไม่ได้
+  const clientIpHeader = isDeployed ? required("CLIENT_IP_HEADER") : env.CLIENT_IP_HEADER?.trim();
+
   return {
     appEnv,
     appUrl,
@@ -52,6 +55,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     allowedOwnerEmails: new Set(
       (env.ALLOWED_OWNER_EMAILS ?? "").split(",").map(normalizeEmail).filter(Boolean),
     ),
-    clientIpHeader: env.CLIENT_IP_HEADER?.trim() || null,
+    clientIpHeader: clientIpHeader || null,
   };
 }
