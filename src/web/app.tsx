@@ -6,11 +6,10 @@ import { ErrorPanel, Loading, NotFound } from "./components/status.tsx";
 import { TopBar } from "./components/top-bar.tsx";
 import { readDraft, readLastOrg } from "./local-state.ts";
 import { InvitePage } from "./pages/invite-page.tsx";
-import { MembersPage } from "./pages/members-page.tsx";
-import { OrgPage } from "./pages/org-page.tsx";
 import { SignInPage } from "./pages/sign-in-page.tsx";
 import { WelcomePage } from "./pages/welcome-page.tsx";
 import { navigate, useLocation } from "./router.tsx";
+import { matchOrgRoute } from "./routes.ts";
 
 /** me เป็น null เมื่อยังไม่ได้เข้าสู่ระบบ */
 type Session = { status: "loading" | "error" | "ready"; me: Me | null; error?: unknown };
@@ -80,10 +79,21 @@ export function App() {
   if (url.pathname === INVITE_PATH) {
     return <InvitePage me={me} reload={load} onSignedOut={markSignedOut} />;
   }
-  const [, orgId, isMembers] = url.pathname.match(/^\/o\/([^/]+)(\/members)?\/?$/) ?? [];
-  if (orgId) {
-    const Page = isMembers ? MembersPage : OrgPage;
-    return <Page key={orgId} me={me} orgId={orgId} reload={load} onSignedOut={markSignedOut} />;
+  const route = matchOrgRoute(url.pathname);
+  if (route) {
+    const { Page, orgId, params } = route;
+    // พารามิเตอร์ต่างกันคือคนละหน้า ข้อมูลเดิมจึงไม่ค้าง
+    const key = JSON.stringify([orgId, params]);
+    return (
+      <Page
+        key={key}
+        me={me}
+        orgId={orgId}
+        params={params}
+        reload={load}
+        onSignedOut={markSignedOut}
+      />
+    );
   }
   return (
     <>

@@ -27,7 +27,7 @@ export class RequestError extends Error {
   }
 }
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
+export async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1${path}`, init).catch(() => {
     throw new RequestError(0);
   });
@@ -40,7 +40,7 @@ export const getMe = () => send<Me>("/me");
 export const getOrg = (id: string) => send<Org>(`/orgs/${encodeURIComponent(id)}`);
 export const signOut = () => send<null>("/auth/sign-out", { method: "POST" });
 
-function post<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
+export function post<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
   return send(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
@@ -51,7 +51,8 @@ function post<T>(path: string, body: unknown, headers?: Record<string, string>):
 export const createOrg = (name: string, createKey: string) =>
   post<{ org: OrgRef }>("/orgs", { name }, { "Idempotency-Key": createKey });
 
-const orgPath = (orgId: string, rest: string) => `/orgs/${encodeURIComponent(orgId)}/${rest}`;
+export const orgPath = (orgId: string, rest: string) =>
+  `/orgs/${encodeURIComponent(orgId)}/${rest}`;
 
 export const getMembers = async (orgId: string) =>
   (await send<{ members: Member[] }>(orgPath(orgId, "members"))).members;

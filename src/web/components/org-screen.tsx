@@ -7,6 +7,8 @@ import { TopBar } from "./top-bar.tsx";
 export type OrgPageProps = {
   me: Me;
   orgId: string;
+  /** ค่าจาก path ของหน้านี้ */
+  params: Record<string, string>;
   /** อ่านข้อมูลตัวเองใหม่ เมื่อรายชื่อองค์กรที่มีไม่ตรงกับเซิร์ฟเวอร์แล้ว */
   reload: () => Promise<void>;
   onSignedOut: () => void;
