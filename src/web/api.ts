@@ -38,12 +38,16 @@ export async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1${path}`, init).catch(() => {
     throw new RequestError(0);
   });
-  const body = await response.json().catch(() => null);
+  const body = response.status === 204 ? null : await response.json().catch(() => undefined);
   if (!response.ok) throw new RequestError(response.status, body?.error?.details);
+  // เน็ตหลุดกลางคำตอบ จึงไม่รู้ผล ห้ามถือว่าสำเร็จ
+  if (body === undefined) throw new RequestError(0);
   return body as T;
 }
 
 export const getMe = () => send<Me>("/me");
+/** false เมื่อเปลี่ยนบัญชีจากหน้าต่างอื่นแล้ว ถ้าส่งคำสั่งต่อ งานจะไปอยู่ในชื่อของอีกคน */
+export const isStillSignedInAs = async (userId: string) => (await getMe()).user.id === userId;
 export const getOrg = (id: string) => send<Org>(`/orgs/${encodeURIComponent(id)}`);
 export const signOut = () => send<null>("/auth/sign-out", { method: "POST" });
 

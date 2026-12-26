@@ -5,7 +5,8 @@ import {
   MAX_OPEN_CARDS,
   parseCardTitle,
 } from "../../../domain/cards.ts";
-import { describeError, type Project } from "../../api.ts";
+import { isBlank } from "../../../domain/text.ts";
+import { describeError, isStillSignedInAs, type Project } from "../../api.ts";
 import { Dialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/text-field.tsx";
 import { type Card, createCard, readFailure, TYPE_NAMES } from "./api.ts";
@@ -13,10 +14,11 @@ import { type Card, createCard, readFailure, TYPE_NAMES } from "./api.ts";
 const LIMIT_ERROR = `มีการ์ดที่ยังไม่เสร็จครบ ${MAX_OPEN_CARDS.toLocaleString("en")} ใบแล้ว ทำการ์ดเดิมให้เสร็จก่อน`;
 
 const describeTitle = (title: string) =>
-  title.trim() ? "ชื่อต้องไม่เกิน 200 ตัวอักษร และไม่มีอักขระพิเศษ" : "ใส่ชื่อการ์ด";
+  isBlank(title) ? "ใส่ชื่อการ์ด" : "ชื่อต้องไม่เกิน 200 ตัวอักษร และไม่มีอักขระพิเศษ";
 
 type AddCardDialogProps = {
   orgId: string;
+  userId: string;
   project: Project;
   onAdded: (card: Card) => void;
   /** ปิดโดยไม่ได้เพิ่ม หรือไม่รู้ผล */
@@ -26,7 +28,7 @@ type AddCardDialogProps = {
 };
 
 export function AddCardDialog(props: AddCardDialogProps) {
-  const { orgId, project, onAdded, onClose, onDenied } = props;
+  const { orgId, userId, project, onAdded, onClose, onDenied } = props;
   // คีย์คงเดิมตลอดการเปิดกล่องครั้งนี้ กดซ้ำหลังเน็ตหลุดจึงไม่ได้การ์ดซ้ำ
   const createKey = useRef(crypto.randomUUID());
   const [title, setTitle] = useState("");
@@ -52,6 +54,7 @@ export function AddCardDialog(props: AddCardDialogProps) {
     setAddedBefore(undefined);
     setIsSaving(true);
     try {
+      if (!(await isStillSignedInAs(userId))) return location.reload();
       onAdded(await createCard(orgId, project.id, { title: validTitle, type }, createKey.current));
     } catch (failure) {
       setIsSaving(false);

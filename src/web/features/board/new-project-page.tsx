@@ -4,8 +4,8 @@ import {
   parseProjectKey,
   parseProjectName,
 } from "../../../domain/projects.ts";
-import { describeError, getOrg, type Org } from "../../api.ts";
-import { type OrgPageProps, OrgScreen } from "../../components/org-screen.tsx";
+import { describeError, getOrg, isStillSignedInAs, type Org } from "../../api.ts";
+import { type OrgPageProps, OrgScreen, type Refresh } from "../../components/org-screen.tsx";
 import { PageHeading } from "../../components/page-heading.tsx";
 import { TextField } from "../../components/text-field.tsx";
 import { Link, navigate } from "../../router.tsx";
@@ -18,7 +18,12 @@ export function NewProjectPage(props: OrgPageProps) {
       {(org, refresh) => (
         <div className="narrow">
           {org.role === "owner" ? (
-            <NewProjectForm org={org} refresh={refresh} onSignedOut={props.onSignedOut} />
+            <NewProjectForm
+              org={org}
+              userId={props.me.user.id}
+              refresh={refresh}
+              onSignedOut={props.onSignedOut}
+            />
           ) : (
             <PageHeading title="เฉพาะเจ้าขององค์กรสร้างโปรเจกต์ได้" />
           )}
@@ -35,12 +40,13 @@ const KEY_ERROR = "ใช้อังกฤษหรือตัวเลข 2�
 
 type NewProjectFormProps = {
   org: Org;
-  refresh: () => Promise<void>;
+  userId: string;
+  refresh: Refresh;
   onSignedOut: () => void;
 };
 type Errors = { name?: string; key?: string; form?: string };
 
-function NewProjectForm({ org, refresh, onSignedOut }: NewProjectFormProps) {
+function NewProjectForm({ org, userId, refresh, onSignedOut }: NewProjectFormProps) {
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -69,6 +75,7 @@ function NewProjectForm({ org, refresh, onSignedOut }: NewProjectFormProps) {
     setErrors({});
     const page = location.pathname;
     try {
+      if (!(await isStillSignedInAs(userId))) return location.reload();
       const project = await createProject(org.id, { name: validName, key: validKey });
       // ระหว่างรอ ผู้ใช้อาจไปหน้าอื่นเองแล้ว
       if (location.pathname === page) {
@@ -79,7 +86,7 @@ function NewProjectForm({ org, refresh, onSignedOut }: NewProjectFormProps) {
       const { status, field, reason, project } = readFailure(failure);
       if (status === 401) return onSignedOut();
       // สิทธิ์เปลี่ยนไประหว่างที่เปิดหน้านี้ค้างไว้
-      if (status === 403 || status === 404) return refresh();
+      if (status === 403 || status === 404) return refresh({ clear: status === 404 });
       if (reason === "key_taken" && project) {
         return show({ key: `รหัส ${project.key} ใช้กับโปรเจกต์ ${project.name} แล้ว ใช้รหัสอื่น` });
       }

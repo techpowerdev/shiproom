@@ -14,11 +14,16 @@ export type OrgPageProps = {
   onSignedOut: () => void;
 };
 
+/**
+ * อ่านข้อมูลใหม่โดยคงหน้าที่แสดงอยู่
+ * ใช้ clear เมื่อเซิร์ฟเวอร์บอกว่าเข้าไม่ได้แล้ว ข้อมูลเดิมจึงไม่ค้างแม้อ่านใหม่ไม่สำเร็จ
+ */
+export type Refresh = (options?: { clear?: boolean }) => Promise<void>;
+
 type OrgScreenProps<Data> = OrgPageProps & {
   /** ต้องเป็นฟังก์ชันตัวเดิมทุกครั้งที่ render */
   load: (orgId: string) => Promise<Data>;
-  /** refresh อ่านข้อมูลใหม่โดยไม่ล้างหน้าที่แสดงอยู่ */
-  children: (data: Data, refresh: () => Promise<void>) => ReactNode;
+  children: (data: Data, refresh: Refresh) => ReactNode;
   /** แถวที่สองของแถบบน data ว่างระหว่างโหลด */
   subBar?: (data: Data | undefined) => ReactNode;
   loading?: ReactNode;
@@ -35,24 +40,28 @@ export function OrgScreen<Data>(props: OrgScreenProps<Data>) {
   const userId = me.user.id;
   const isListed = me.orgs.some(({ id }) => id === orgId);
 
-  const refresh = useCallback(async () => {
-    const request = ++latestRequest.current;
-    const isCurrent = () => request === latestRequest.current;
-    try {
-      const loaded = await load(orgId);
-      if (!isCurrent()) return;
-      saveLastOrg(userId, orgId);
-      setState({ data: loaded });
-    } catch (failure) {
-      if (!isCurrent()) return;
-      const status = failure instanceof RequestError ? failure.status : undefined;
-      if (status === 401) return onSignedOut();
-      // เข้าไม่ได้แล้วต้องไม่เหลือข้อมูลเดิมบนจอ นอกนั้นเก็บไว้ให้ใช้ต่อ
-      const hasLostAccess = status === 404 || !isListed;
-      setState((shown) => ({ data: hasLostAccess ? undefined : shown.data, error: failure }));
-      if (status === 404 && isListed) void reload();
-    }
-  }, [orgId, userId, isListed, load, reload, onSignedOut]);
+  const refresh = useCallback<Refresh>(
+    async ({ clear = false } = {}) => {
+      const request = ++latestRequest.current;
+      if (clear) setState({});
+      const isCurrent = () => request === latestRequest.current;
+      try {
+        const loaded = await load(orgId);
+        if (!isCurrent()) return;
+        saveLastOrg(userId, orgId);
+        setState({ data: loaded });
+      } catch (failure) {
+        if (!isCurrent()) return;
+        const status = failure instanceof RequestError ? failure.status : undefined;
+        if (status === 401) return onSignedOut();
+        // เข้าไม่ได้แล้วต้องไม่เหลือข้อมูลเดิมบนจอ นอกนั้นเก็บไว้ให้ใช้ต่อ
+        const hasLostAccess = status === 404 || !isListed;
+        setState((shown) => ({ data: hasLostAccess ? undefined : shown.data, error: failure }));
+        if (status === 404 && isListed) void reload();
+      }
+    },
+    [orgId, userId, isListed, load, reload, onSignedOut],
+  );
 
   useEffect(() => {
     void refresh();

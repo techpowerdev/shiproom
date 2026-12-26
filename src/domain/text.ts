@@ -17,6 +17,9 @@ export function parseLine(raw: unknown, maxLength: number): string | null {
   return length >= 1 && length <= maxLength ? line : null;
 }
 
+/** ไม่มีอะไรที่คนมองเห็น */
+export const isBlank = (raw: string) => raw.replace(INVISIBLE, "").trim() === "";
+
 /** ตัดทุกอักขระที่ parseLine ไม่รับและส่วนที่ยาวเกิน ใช้กับข้อความที่ปฏิเสธไม่ได้ */
 export function toSafeLine(raw: string, maxLength: number): string {
   const shown = [...raw].filter((char) => isWellFormed(char) && !FORBIDDEN_IN_LINE.test(char));

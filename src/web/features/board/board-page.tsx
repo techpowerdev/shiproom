@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CARD_STATUSES } from "../../../domain/cards.ts";
 import { parseProjectKey } from "../../../domain/projects.ts";
 import { getOrg, type Org } from "../../api.ts";
-import { type OrgPageProps, OrgScreen } from "../../components/org-screen.tsx";
+import { type OrgPageProps, OrgScreen, type Refresh } from "../../components/org-screen.tsx";
 import { PageHeading } from "../../components/page-heading.tsx";
 import { NotFound } from "../../components/status.tsx";
 import { AddCardDialog } from "./add-card-dialog.tsx";
@@ -35,7 +35,13 @@ export function BoardPage(props: OrgPageProps) {
     >
       {({ org, board }, refresh) =>
         board ? (
-          <BoardView org={org} {...board} refresh={refresh} onSignedOut={props.onSignedOut} />
+          <BoardView
+            org={org}
+            userId={props.me.user.id}
+            {...board}
+            refresh={refresh}
+            onSignedOut={props.onSignedOut}
+          />
         ) : (
           <NotFound title="ไม่พบโปรเจกต์นี้" href={`/o/${org.id}`} linkText={`กลับไป ${org.name}`} />
         )
@@ -59,11 +65,12 @@ function BoardSkeleton() {
 
 type BoardViewProps = Board & {
   org: Org;
-  refresh: () => Promise<void>;
+  userId: string;
+  refresh: Refresh;
   onSignedOut: () => void;
 };
 
-function BoardView({ org, project, cards, refresh, onSignedOut }: BoardViewProps) {
+function BoardView({ org, userId, project, cards, refresh, onSignedOut }: BoardViewProps) {
   const [openDialog, setOpenDialog] = useState<"add" | "rename">();
   const [message, setMessage] = useState("");
   const isOwner = org.role === "owner";
@@ -92,7 +99,8 @@ function BoardView({ org, project, cards, refresh, onSignedOut }: BoardViewProps
   };
   const handleDenied = (status: number) => {
     if (status === 401) return onSignedOut();
-    finish(status === 403 ? "เฉพาะเจ้าขององค์กรเปลี่ยนชื่อโปรเจกต์ได้" : "");
+    if (status === 404) return void refresh({ clear: true });
+    finish("เฉพาะเจ้าขององค์กรเปลี่ยนชื่อโปรเจกต์ได้");
   };
 
   return (
@@ -117,6 +125,7 @@ function BoardView({ org, project, cards, refresh, onSignedOut }: BoardViewProps
       {openDialog === "add" && (
         <AddCardDialog
           orgId={org.id}
+          userId={userId}
           project={project}
           onAdded={({ number }) => finish(`เพิ่ม ${project.key}-${number} ในช่องรอทำแล้ว`)}
           onClose={close}
@@ -126,6 +135,7 @@ function BoardView({ org, project, cards, refresh, onSignedOut }: BoardViewProps
       {openDialog === "rename" && (
         <RenameDialog
           orgId={org.id}
+          userId={userId}
           project={project}
           onRenamed={(name) => finish(`เปลี่ยนชื่อเป็น ${name} แล้ว`)}
           onClose={close}

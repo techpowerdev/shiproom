@@ -228,6 +228,9 @@ test("เพิ่มการ์ดด้วยคีย์บอร์ด ต�
     if (index === 0) {
       await page.keyboard.press("Enter");
       await expect(titleField(page)).toHaveAccessibleDescription("ใส่ชื่อการ์ด");
+      await titleField(page).fill("\u200b");
+      await page.keyboard.press("Enter");
+      await expect(titleField(page)).toHaveAccessibleDescription("ใส่ชื่อการ์ด");
       await expectUsable(page);
     }
     await page.keyboard.type(title);
@@ -309,7 +312,7 @@ test("การ์ดที่ยังไม่เสร็จครบ 1,000 �
   await expect(titleField(page)).toHaveValue("เกินเพดาน");
 });
 
-test("รหัสที่ไม่มี และองค์กรที่เข้าไม่ได้ ขึ้นว่าไม่พบโปรเจกต์นี้ (AC-12)", async ({ page, user }) => {
+test("รหัสที่ไม่มี และองค์กรที่เข้าไม่ได้ ขึ้นว่าไม่พบโปรเจกต์นี้ (AC-12)", async ({ browser, page, user }) => {
   await openNewBoard(user);
   const orgId = orgIdOf(page);
   for (const key of ["NOPE", "%E0%B8%81", "..%2Fmembers"]) {
@@ -319,8 +322,13 @@ test("รหัสที่ไม่มี และองค์กรที่�
   await expectUsable(page);
   await page.getByRole("link", { name: "กลับไป ทีมแมว" }).click();
   await expect(heading(page, "ทีมแมว")).toBeVisible();
-  await page.goto(`/o/${randomUUID()}/p/CAFE`);
-  await expect(heading(page, "ไม่พบโปรเจกต์นี้")).toBeVisible();
+  const other = new User(await (await browser.newContext()).newPage());
+  await openNewBoard(other);
+  for (const id of [orgIdOf(other.page), randomUUID()]) {
+    await page.goto(`/o/${id}/p/CAFE`);
+    await expect(heading(page, "ไม่พบโปรเจกต์นี้")).toBeVisible();
+    await expect(page.getByText("ร้านกาแฟ")).toBeHidden();
+  }
 });
 
 test("ชื่อที่มี HTML แสดงเป็นข้อความล้วน (AC-13)", async ({ page, user }) => {
@@ -423,15 +431,44 @@ test("กลับมาที่แท็บแล้วเห็นการ�
   await expect(member.page.getByText("งานจากเจ้าของ")).toBeVisible();
   await expectUsable(member.page);
   await member.page.unroute("**/projects/*");
+  await addCard(page, "งานระหว่างเน็ตหลุด");
   await button(member.page, "อ่านใหม่").click();
+  await expect(member.page.getByText("งานระหว่างเน็ตหลุด")).toBeVisible();
   await expect(member.page.getByRole("alert")).toBeHidden();
 
   await button(member.page, "เพิ่มการ์ด").click();
   await titleField(member.page).fill("เพิ่มหลังถูกเอาออก");
   await removeMembers(orgIdOf(page));
+  // แม้อ่านซ้ำไม่สำเร็จ การ์ดก็ต้องไม่ค้าง
+  await member.page.route(/\/orgs\/[^/]+$/, (route) => route.abort());
   await member.page.keyboard.press("Enter");
   await expect(member.page.getByText("งานจากเจ้าของ")).toBeHidden();
   await expect(member.page.getByRole("dialog")).toBeHidden();
   await page.reload();
-  await expect(column(page, "รอทำ").getByRole("listitem")).toHaveCount(1);
+  await expect(column(page, "รอทำ").getByRole("listitem")).toHaveCount(2);
+});
+
+test("เน็ตหลุดกลางคำตอบของบอร์ด ยังเห็นการ์ดเดิมพร้อมคำเตือน (AC-17)", async ({ page, user }) => {
+  await openNewBoard(user);
+  await addCard(page, "ทำเมนู");
+  await page.route(
+    "**/projects/*",
+    (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"project":' }),
+    { times: 1 },
+  );
+  await returnToTab(page);
+  await expect(page.getByRole("alert")).toContainText("ข้อมูลด้านล่างอาจไม่ใช่ล่าสุด");
+  await expect(page.getByText("ทำเมนู")).toBeVisible();
+});
+
+test("เปลี่ยนบัญชีจากหน้าต่างอื่นแล้ว ไม่เพิ่มการ์ดในชื่อของอีกคน", async ({ browser, page, user }) => {
+  await openNewBoard(user);
+  const member = await addMember(browser, page);
+  await button(page, "เพิ่มการ์ด").click();
+  await titleField(page).fill("งานของเจ้าของ");
+  await page.context().addCookies(await member.page.context().cookies("http://localhost:3100"));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("button", { name: "บัญชี มานี" })).toBeVisible();
+  await expect(page.getByText("ยังไม่มีการ์ด")).toHaveCount(4);
 });

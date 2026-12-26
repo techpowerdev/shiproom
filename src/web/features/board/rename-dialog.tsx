@@ -1,16 +1,18 @@
 import { type FormEvent, useRef, useState } from "react";
 import { parseProjectName } from "../../../domain/projects.ts";
-import { describeError, type Project } from "../../api.ts";
+import { isBlank } from "../../../domain/text.ts";
+import { describeError, isStillSignedInAs, type Project } from "../../api.ts";
 import { Dialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/text-field.tsx";
 import { readFailure, renameProject } from "./api.ts";
 
 /** วิธีแก้ชื่อที่ใช้ไม่ได้ */
 export const describeProjectName = (name: string) =>
-  name.trim() ? "ชื่อต้องไม่เกิน 80 ตัวอักษร และไม่มีอักขระพิเศษ" : "ใส่ชื่อโปรเจกต์";
+  isBlank(name) ? "ใส่ชื่อโปรเจกต์" : "ชื่อต้องไม่เกิน 80 ตัวอักษร และไม่มีอักขระพิเศษ";
 
 type RenameDialogProps = {
   orgId: string;
+  userId: string;
   project: Project;
   onRenamed: (name: string) => void;
   /** ปิดโดยไม่ได้เปลี่ยน หรือไม่รู้ผล */
@@ -20,7 +22,7 @@ type RenameDialogProps = {
 };
 
 export function RenameDialog(props: RenameDialogProps) {
-  const { orgId, project, onRenamed, onClose, onDenied } = props;
+  const { orgId, userId, project, onRenamed, onClose, onDenied } = props;
   const [name, setName] = useState(project.name);
   const [nameError, setNameError] = useState<string>();
   const [error, setError] = useState<string>();
@@ -42,6 +44,7 @@ export function RenameDialog(props: RenameDialogProps) {
     setNameError(undefined);
     setIsSaving(true);
     try {
+      if (!(await isStillSignedInAs(userId))) return location.reload();
       await renameProject(orgId, project.id, validName);
       onRenamed(validName);
     } catch (failure) {

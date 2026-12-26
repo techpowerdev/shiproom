@@ -31,6 +31,15 @@ async function runAs(url: string, work: (client: pg.Client) => Promise<void>) {
   }
 }
 
+export function parseLocalUrl(adminUrl: string): URL {
+  const url = new URL(adminUrl);
+  // ค่าท้าย URL เช่น ?host= เปลี่ยนเครื่องปลายทางได้ จึงไม่รับเลย
+  if (!LOCAL_HOSTS.includes(url.hostname) || url.search) {
+    throw new Error("คำสั่งนี้ใช้กับ Postgres ในเครื่องเท่านั้น");
+  }
+  return url;
+}
+
 /** สร้างฐานข้อมูลในเครื่องพร้อมบัญชีและ migration ถ้า reset จะลบของเดิมก่อน */
 export async function prepareLocalDatabase(
   adminUrl: string,
@@ -42,11 +51,7 @@ export async function prepareLocalDatabase(
     | "shiproom_test_e2e",
   { reset }: { reset: boolean },
 ): Promise<LocalDatabase> {
-  const url = new URL(adminUrl);
-  // ค่าท้าย URL เช่น ?host= เปลี่ยนเครื่องปลายทางได้ จึงไม่รับเลย
-  if (!LOCAL_HOSTS.includes(url.hostname) || url.search) {
-    throw new Error("คำสั่งนี้ใช้กับ Postgres ในเครื่องเท่านั้น");
-  }
+  const url = parseLocalUrl(adminUrl);
 
   await runAs(adminUrl, async (client) => {
     if (reset) await client.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
