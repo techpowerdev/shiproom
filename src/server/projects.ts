@@ -5,6 +5,7 @@ import { listMembers } from "../db/invites.ts";
 import { createProject, getProject, renameProject } from "../db/projects.ts";
 import { withOrg } from "../db/with-org.ts";
 import { MAX_PROJECTS_PER_ORG, parseProjectKey, parseProjectName } from "../domain/projects.ts";
+import { agentRoutes } from "./agents.ts";
 import { readFields } from "./body.ts";
 import { CARDS_PER_PAGE, cardRoutes, requireProjectId } from "./cards.ts";
 import { writeCursor } from "./cursor.ts";
@@ -84,6 +85,7 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
   });
 
   routes.route("/", cardRoutes({ pool }));
+  routes.route("/", agentRoutes({ pool }));
 
   return routes;
 }

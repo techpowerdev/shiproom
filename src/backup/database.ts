@@ -6,8 +6,8 @@ import { SafeError } from "./stage.ts";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
-/** เนื้อหาที่ไม่สำรอง เพื่อให้ session และคำเชิญที่ออกก่อนกู้ใช้ไม่ได้หลังกู้ */
-export const EMPTY_TABLES = ["invites", "sessions"];
+/** เนื้อหาที่ไม่สำรอง เพื่อให้ session คำเชิญ และ token ของ agent ที่ออกก่อนกู้ใช้ไม่ได้หลังกู้ */
+export const EMPTY_TABLES = ["agent_tokens", "invites", "sessions"];
 
 export type Database = {
   isLocal: boolean;

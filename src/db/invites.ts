@@ -136,7 +136,7 @@ export async function cleanUpInvites(pool: pg.Pool): Promise<void> {
 }
 
 // ผลที่ไม่อยู่ในรายการต้องเป็นข้อผิดพลาด ไม่อย่างนั้นอาจถูกตอบว่าสำเร็จ
-async function call<Row extends { result: string }>(
+export async function call<Row extends { result: string }>(
   client: pg.PoolClient,
   sql: string,
   values: unknown[],

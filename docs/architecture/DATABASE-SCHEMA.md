@@ -14,6 +14,7 @@ erDiagram
   ORGANIZATIONS ||--o{ INVITES : sends
   ORGANIZATIONS ||--o{ PROJECTS : owns
   PROJECTS ||--o{ AGENTS : connects
+  AGENTS ||--o| AGENT_TOKENS : uses
   PROJECTS ||--o{ REQUESTS : receives
   PROJECTS ||--o{ SPRINTS : runs
   PROJECTS ||--o{ LISTS : parks
@@ -37,7 +38,8 @@ erDiagram
 | `memberships` | ใครอยู่องค์กรไหน | `user_id`, `role` | หนึ่งแถวต่อคนต่อองค์กร |
 | `invites` | ลิงก์เชิญ | `email`, `token_hash`, `expires_at`, `used_at` | เก็บเฉพาะค่าแฮช รออยู่ได้ใบเดียวต่ออีเมลต่อองค์กร แอปอ่านและเขียนผ่านฟังก์ชันเท่านั้น |
 | `projects` | บอร์ด | `name`, `key`, `last_card_no`, `created_by`, `approve_subtasks_first` (ยังไม่สร้าง) | `key` ไม่ซ้ำในองค์กร และแอปแก้ไม่ได้ |
-| `agents` | AI ที่ต่อเข้ามา | `project_id`, `name`, `token_hash`, `revoked_at` | หนึ่ง agent ต่อหนึ่งโปรเจกต์ |
+| `agents` | AI ที่ต่อเข้ามา | `project_id`, `name`, `created_by`, `removed_at` | หนึ่ง agent ต่อหนึ่งโปรเจกต์ ชื่อไม่ซ้ำกับตัวที่ใช้อยู่ แอปอ่านและเขียนผ่านฟังก์ชันเท่านั้น |
+| `agent_tokens` | token ที่ใช้อยู่ของ agent | `agent_id`, `token_hash`, `created_at`, `expires_at`, `last_used_at` | เก็บเฉพาะค่าแฮช หนึ่ง token ต่อ agent แยกตารางเพื่อไม่ให้อยู่ในสำเนาสำรอง แอปใช้ผ่านฟังก์ชันเท่านั้น |
 | `requests` | คำขอ | `title`, `detail`, `status` | – |
 | `sprints` | รอบงาน | `name`, `goal`, `starts_on`, `ends_on`, `status` | รันได้ทีละหนึ่ง (BR-09) |
 | `lists` | ที่พักงาน | `name` | – |
@@ -47,7 +49,7 @@ erDiagram
 | `questions` | คำถามและคำตอบ | `text`, `answer`, `answered_by` | – |
 | `events` | ประวัติ | `actor_kind`, `actor_id`, `actor_name`, `action`, `detail`, `at` | แอปเพิ่มได้อย่างเดียว แก้หรือลบไม่ได้ (BR-08) |
 
-`sessions` และ `invites` เพิ่มจากแผนฉบับแรกที่มี 12 ตาราง เพราะการล็อกอินและลิงก์เชิญต้องใช้
+`sessions`, `invites` และ `agent_tokens` เพิ่มจากแผนฉบับแรกที่มี 12 ตาราง เพราะการล็อกอิน ลิงก์เชิญ และการต่อ agent ต้องใช้
 
 ### ตารางที่มีกติกามากที่สุด
 
@@ -147,7 +149,7 @@ CREATE POLICY cards_same_org ON cards
 - `shiproom_backup` ใช้กับงานสำรองเท่านั้น อ่านได้ทุกองค์กรเพราะมี `BYPASSRLS` แต่แก้อะไรไม่ได้ ห้ามใช้ในแอปและห้ามเพิ่มสิทธิ์เขียน ([operations/001](../features/operations/001-daily-backup/design.md#ข้อมูล))
 - ตารางใหม่ที่เก็บ token ต้องกำหนดในสเปกว่าหลังกู้ข้อมูล token เก่าใช้ไม่ได้อย่างไร เทสต์ใน `tests/backup` บังคับไว้
 - บน Neon ต้องสร้าง `shiproom_app` ด้วยคำสั่ง SQL เพราะบัญชีที่สร้างจากหน้าเว็บหรือ API ข้าม RLS ได้ ([Neon: roles](https://neon.com/docs/manage/roles)) แอปไม่ยอมเริ่มถ้าบัญชีที่ใช้เป็น superuser, มี `BYPASSRLS`, เป็นเจ้าของตาราง หรือเป็นสมาชิกของ role เจ้าของตาราง
-- ตอนที่ยังไม่รู้องค์กร เข้าได้เฉพาะผ่านฟังก์ชัน `SECURITY DEFINER` ที่ระบุชื่อไว้: กลุ่มบัญชี session และการสร้างองค์กรอยู่ใน [design ของ accounts/001](../features/accounts/001-sign-in-and-org/design.md#ทางเข้าก่อนรู้องค์กร) ส่วนสมาชิกและคำเชิญอยู่ใน [design ของ accounts/002](../features/accounts/002-invite-members/design.md#ฟังก์ชันฐานข้อมูล) การหา agent จากค่าแฮชจะเพิ่มในสเปกของตัวเอง
+- ตอนที่ยังไม่รู้องค์กร เข้าได้เฉพาะผ่านฟังก์ชัน `SECURITY DEFINER` ที่ระบุชื่อไว้: กลุ่มบัญชี session และการสร้างองค์กรอยู่ใน [design ของ accounts/001](../features/accounts/001-sign-in-and-org/design.md#ทางเข้าก่อนรู้องค์กร) ส่วนสมาชิกและคำเชิญอยู่ใน [design ของ accounts/002](../features/accounts/002-invite-members/design.md#ฟังก์ชันฐานข้อมูล) และการหา agent จากค่าแฮชของ token (`authenticate_agent`) อยู่ใน [design ของ agent-mcp/001](../features/agent-mcp/001-agents-and-tokens/design.md#ฟังก์ชันฐานข้อมูล)
 - `users` และ `sessions` ไม่มี `org_id` จึงไม่ให้ `shiproom_app` มีสิทธิ์ตรงทั้งอ่านและเขียน
 - มีเทสต์ตรวจว่าทุกตารางเปิด RLS ยกเว้นรายการที่ระบุชื่อและพิสูจน์แล้วว่า `shiproom_app` ไม่มีสิทธิ์ ตารางใหม่ที่ลืมจะทำให้ CI ไม่ผ่าน
 
@@ -175,6 +177,8 @@ CREATE POLICY cards_same_org ON cards
 | Session | 30 วันนับจากใช้ล่าสุด ไม่เกิน 90 วันนับจากล็อกอิน | งานทำความสะอาด |
 | บัญชีที่ไม่อยู่ในองค์กรใด | ล็อกอินล่าสุดเกิน 30 วันและไม่มี session ที่ใช้ได้ | งานทำความสะอาด |
 | คำเชิญ | 7 วัน หรือจนกว่าจะยกเลิก | งานทำความสะอาด |
+| Agent | ตามอายุโปรเจกต์ แม้เอาออกแล้ว เพราะประวัติต้องรู้ว่าใครทำ | ไปพร้อมโปรเจกต์ |
+| Token ของ agent | ใช้ได้ 90 วันนับจากออก แฮชเก็บไว้จนกว่าจะออกใหม่หรือเอา agent ออก เพื่อบอกว่าหมดอายุ | ลบทันทีเมื่อออกใหม่หรือเอาออก |
 | องค์กร | 30 วันหลังเจ้าของสั่งลบ | ลบทุกตารางที่มี `org_id` นั้น ส่วนสำเนารายวันหมดอายุเองภายในราว 32 วัน |
 
 งานทำความสะอาดรันเมื่อเซิร์ฟเวอร์เริ่มทำงาน และอย่างมากวันละครั้งระหว่างที่ตื่นอยู่ ของที่ครบกำหนดจึงอาจถูกลบช้ากว่ากำหนดถ้าไม่มีใครใช้ระบบ แต่ถูกซ่อนตามเวลาเสมอ

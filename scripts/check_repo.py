@@ -11,6 +11,7 @@ CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 BACKUP_WORKFLOW = "backup.yml"
 BACKUP_TRIGGERS = {"schedule", "workflow_dispatch"}
 SECRET_SUFFIXES = {".age", ".dump", ".key"}
+AGENT_TOKEN = re.compile(rb"shiproom_agent_[A-Za-z0-9_-]{43}")
 
 
 def broken_links(path):
@@ -51,6 +52,8 @@ def check_files(paths):
     for path in paths:
         if is_secret_file(path):
             problems.append(f"{path}: ห้ามเก็บไฟล์นี้ใน Git")
+        if path.is_file() and AGENT_TOKEN.search(path.read_bytes()):
+            problems.append(f"{path}: มี token ของ agent ให้ออก token ใหม่ทันที เพราะลบจาก Git แล้วยังอยู่ในประวัติ")
         if path.suffix == ".md" and path.exists():
             problems += broken_links(path)
         if path.parent.name == "workflows" and path.suffix in {".yml", ".yaml"} and path.exists():

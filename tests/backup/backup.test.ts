@@ -19,7 +19,9 @@ import { restoreDump } from "../../src/backup/restore-dump.ts";
 import { withScratchDatabase } from "../../src/backup/scratch-database.ts";
 import { runPostgresTool, sha256 } from "../../src/backup/tools.ts";
 import { assertSafeRole } from "../../src/db/assert-safe-role.ts";
-import { joinOrg, newInvite, newOrgId, signIn } from "../support/accounts.ts";
+import { joinOrg, newInvite, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
+import { DISCOVER, mcpHeaders, newAgent, type TestAgent } from "../support/agents.ts";
+import { createTestApp } from "../support/app.ts";
 import {
   backupRoleSql,
   newKey,
@@ -28,7 +30,9 @@ import {
   startCli,
   startSelfSignedPostgres,
 } from "../support/backup.ts";
+import { Browser } from "../support/browser.ts";
 import { startFakeStorage } from "../support/fake-storage.ts";
+import { newProject } from "../support/projects.ts";
 
 const CANARY = "ข้อมูลลูกค้าที่ห้ามหลุด";
 
@@ -41,6 +45,7 @@ let owner: pg.Pool;
 let env: Record<string, string>;
 // ไฟล์สำรองที่ถูกต้องหนึ่งไฟล์ ใช้ร่วมกันในเทสต์ของการกู้
 let good: { file: string; sha256: string };
+let saved: { user: TestUser; orgId: string; projectId: string; agent: TestAgent };
 
 const newDir = async (name: string) => {
   const dir = join(work.dir, `${name}-${Math.random().toString(36).slice(2)}`);
@@ -73,16 +78,19 @@ beforeAll(async () => {
   await newOrgId(app, second, "องค์กรที่สอง");
   await joinOrg(app, first, orgId, second);
   await newInvite(app, first, orgId, "waiting@example.com");
+  const projectId = (await newProject(app, first, orgId, "CAFE")).id;
+  const agent = await newAgent(app, first, orgId, projectId);
+  saved = { user: first, orgId, projectId, agent };
   // ตารางที่สร้างหลังให้สิทธิ์แล้ว รวม sequence ที่มากับ identity
   await owner.query(`CREATE TABLE later (id int GENERATED ALWAYS AS IDENTITY, note text);
     ALTER TABLE later ENABLE ROW LEVEL SECURITY;
     INSERT INTO later (note) VALUES ('${CANARY}')`);
 
   const { sha256: digest } = await createBackup(readBackupConfig(env));
-  const [saved] = storage.objects.values();
-  if (!saved) throw new Error("ไม่มีไฟล์ในที่เก็บ");
+  const [body] = storage.objects.values();
+  if (!body) throw new Error("ไม่มีไฟล์ในที่เก็บ");
   good = { file: join(work.dir, "good.tar.age"), sha256: digest };
-  await writeFile(good.file, saved);
+  await writeFile(good.file, body);
   storage.objects.clear();
 }, 120_000);
 afterEach(() => {
@@ -346,6 +354,91 @@ test("AC-2 AC-11 กู้ด้วยคำสั่งจริงแล้ว
     });
   });
 }, 60_000);
+
+/** เรียกระบบจริงบนฐานข้อมูลหนึ่ง */
+function openApp(pool: pg.Pool) {
+  const server = createTestApp({ pool });
+  const origin = "http://localhost:3000";
+  const agents = `/api/v1/orgs/${saved.orgId}/projects/${saved.projectId}/agents`;
+  return {
+    async connect(token: string) {
+      const init = { method: "POST", headers: mcpHeaders(token), body: JSON.stringify(DISCOVER) };
+      return (await new Browser(server, origin).request("/mcp", init)).status;
+    },
+    async list(user: TestUser) {
+      const response = await new Browser(server, origin).as(user).request(agents);
+      return ((await response.json()) as { agents: object[] }).agents;
+    },
+    async reissue(user: TestUser) {
+      const response = await new Browser(server, origin)
+        .as(user)
+        .post(`${agents}/${saved.agent.id}/token`);
+      return ((await response.json()) as { token: string }).token;
+    },
+  };
+}
+const withoutToken = () => ({
+  id: saved.agent.id,
+  name: saved.agent.name,
+  token_created_at: null,
+  token_expires_at: null,
+  last_used_at: null,
+});
+
+test("agent-mcp/001 AC-13 หลังกู้ agent ยังอยู่ แต่ token เดิมใช้ไม่ได้ ออกใหม่แล้วใช้ได้", async () => {
+  await withScratchDatabase(async (target) => {
+    await restoreBackup({
+      ...{ file: good.file, expectedSha256: good.sha256 },
+      ...{ identity: key.identity, target },
+    });
+    const pool = new pg.Pool({ connectionString: urlOf(target) });
+    try {
+      const { connect, list, reissue } = openApp(pool);
+      expect(await connect(saved.agent.token)).toBe(401);
+      const user = await signIn(pool, { googleSub: saved.user.googleSub });
+      expect(await list(user)).toEqual([withoutToken()]);
+      expect(await connect(await reissue(user))).toBe(200);
+    } finally {
+      await pool.end();
+    }
+  });
+}, 60_000);
+
+test("agent-mcp/001 AC-13 คำสั่งล้างใน RUNBOOK ทำให้สิ่งที่ออกไว้ก่อนใช้ไม่ได้", async () => {
+  const runbook = await readFile("docs/operations/RUNBOOK.md", "utf8");
+  const blocks = [...runbook.matchAll(/```sql\n(.*?)```/gs)].map(([, sql = ""]) => sql);
+  const ofOwner = blocks.find((sql) => /agent_tokens[^;]*someone@example.com/.test(sql));
+  const ofEveryone = blocks.find((sql) => sql.includes("DELETE FROM public.agent_tokens;"));
+  if (!ofOwner || !ofEveryone) throw new Error("ไม่พบคำสั่งล้างใน RUNBOOK");
+
+  const { connect, list, reissue } = openApp(app);
+  const { user, orgId, projectId } = saved;
+  const email = "revoked-owner@example.com";
+  const other = await signIn(app, { email });
+  const otherOrg = await newOrgId(app, other);
+  const otherProject = await newProject(app, other, otherOrg, "TEA");
+  const others = await newAgent(app, other, otherOrg, otherProject.id);
+  // เป็นแค่สมาชิกขององค์กรแรก token ขององค์กรนั้นจึงต้องไม่โดน
+  await joinOrg(app, user, orgId, other);
+  const kept = await newAgent(app, user, orgId, projectId, "อีกตัว");
+  await newInvite(app, other, otherOrg, "waiting-for-other@example.com");
+  await newInvite(app, user, orgId, "still-waiting@example.com");
+  await source.admin.query(ofOwner.replaceAll("someone@example.com", email));
+  const invites = "SELECT 1 FROM invites WHERE org_id = $1";
+  expect((await owner.query(invites, [otherOrg])).rowCount).toBe(0);
+  expect((await owner.query(invites, [orgId])).rowCount).toBeGreaterThan(0);
+  expect(await connect(others.token)).toBe(401);
+  expect(await connect(kept.token)).toBe(200);
+
+  await source.admin.query(ofEveryone);
+  for (const table of EMPTY_TABLES) {
+    expect((await owner.query(`SELECT 1 FROM ${table}`)).rowCount, table).toBe(0);
+  }
+  expect(await connect(kept.token)).toBe(401);
+  const again = await signIn(app, { googleSub: user.googleSub });
+  expect(await list(again)).toContainEqual(withoutToken());
+  expect(await connect(await reissue(again))).toBe(200);
+}, 30_000);
 
 test("AC-11 จำนวนแถวไม่ตรงแล้วบอกว่าห้ามใช้", async () => {
   await withScratchDatabase(async (target) => {
