@@ -1,4 +1,4 @@
-import { parseLine, toSafeLine } from "./text.ts";
+import { isBlank, parseLine, parseText, toSafeLine } from "./text.ts";
 
 export const CARD_STATUSES = ["todo", "in_progress", "review", "done"] as const;
 export type CardStatus = (typeof CARD_STATUSES)[number];
@@ -9,10 +9,31 @@ export const CREATABLE_CARD_TYPES = ["build", "general"] as const;
 export type CreatableCardType = (typeof CREATABLE_CARD_TYPES)[number];
 
 export const MAX_OPEN_CARDS = 1000;
+export const MAX_CARDS_PER_COMMAND = 200;
+export const MAX_SUBTASKS_PER_CARD = 100;
+export const MAX_SUBTASKS_PER_COMMAND = 50;
+export const RESTORE_DAYS = 30;
 
 const MAX_TITLE_LENGTH = 200;
+const MAX_DETAIL_LENGTH = 10_000;
+const MAX_SUBTASK_LENGTH = 200;
 
 export const parseCardTitle = (raw: unknown) => parseLine(raw, MAX_TITLE_LENGTH);
+
+export const parseCardDetail = (raw: unknown) => parseText(raw, MAX_DETAIL_LENGTH);
+
+export const parseCardStatus = (raw: unknown): CardStatus | null =>
+  CARD_STATUSES.find((status) => status === raw) ?? null;
+
+/** ข้อความของงานย่อยตามลำดับ โดยข้ามบรรทัดว่าง หรือ null ถ้ามีข้อที่ใช้ไม่ได้หรือจำนวนไม่ถูก */
+export function parseSubtaskTitles(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const titles = raw
+    .filter((line) => typeof line !== "string" || !isBlank(line))
+    .map((line) => parseLine(line, MAX_SUBTASK_LENGTH));
+  if (titles.length < 1 || titles.length > MAX_SUBTASKS_PER_COMMAND) return null;
+  return titles.every((title) => title !== null) ? titles : null;
+}
 
 export const parseCreatableCardType = (raw: unknown): CreatableCardType | null =>
   CREATABLE_CARD_TYPES.find((type) => type === raw) ?? null;

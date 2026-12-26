@@ -8,8 +8,10 @@ const STATUS = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  RULE_REJECTED: 422,
   RATE_LIMITED: 429,
   INTERNAL: 500,
+  BUSY: 503,
 } as const;
 type ErrorCode = keyof typeof STATUS;
 

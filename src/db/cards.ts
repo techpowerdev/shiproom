@@ -1,72 +1,276 @@
 import { createHash } from "node:crypto";
+import type { Rejection } from "../domain/card-rules.ts";
 import {
-  actorNameInHistory,
   type CardStatus,
   type CardType,
   type CreatableCardType,
+  RESTORE_DAYS,
 } from "../domain/cards.ts";
-import { limitLockWait, ProjectNotFoundError } from "./projects.ts";
+import { type ActorContext, addEvents } from "./events.ts";
+import { lockProject } from "./projects.ts";
 import type { OrgContext } from "./with-org.ts";
 
-export type Card = { number: number; type: CardType; title: string; status: CardStatus };
+export type Card = {
+  number: number;
+  type: CardType;
+  title: string;
+  status: CardStatus;
+  subtasks: { total: number; done: number };
+};
+export type Subtask = { id: string; title: string; done: boolean };
+export type FullCard = Omit<Card, "subtasks"> & {
+  detail: string;
+  version: number;
+  subtasks: Subtask[];
+};
 
-export async function listCards({ client, orgId }: OrgContext, projectId: string): Promise<Card[]> {
+/** ไม่มีการ์ดเลขเหล่านี้ในโปรเจกต์ หรือถูกลบแล้ว */
+export class CardNotFoundError extends Error {
+  readonly numbers: number[];
+  constructor(numbers: number[]) {
+    super("ไม่พบการ์ด");
+    this.numbers = numbers;
+  }
+}
+
+/** ผิดกติกา ไม่มีการ์ดใบไหนเปลี่ยน */
+export class CardRejectedError extends Error {
+  readonly rejections: (Rejection & { number: number })[];
+  constructor(rejections: (Rejection & { number: number })[]) {
+    super("ผิดกติกาของการ์ด");
+    this.rejections = rejections;
+  }
+}
+
+/** การ์ดที่ยังไม่เสร็จจะเกินเพดานของโปรเจกต์ */
+export class OpenCardLimitError extends Error {
+  constructor() {
+    super("การ์ดที่ยังไม่เสร็จครบเพดาน");
+  }
+}
+
+const CARD = `c.number, c.type, c.title, c.status,
+  (SELECT json_build_object('total', count(*), 'done', count(s.done_at))
+   FROM public.subtasks s
+   WHERE s.org_id = c.org_id AND s.project_id = c.project_id AND s.card_id = c.id) AS subtasks`;
+
+/** การ์ดที่ยังไม่เสร็จทุกใบ ตามลำดับในช่อง */
+export async function listOpenCards(
+  { client, orgId }: OrgContext,
+  projectId: string,
+): Promise<Card[]> {
   const { rows } = await client.query<Card>(
-    `SELECT number, type, title, status FROM public.cards
-     WHERE org_id = $1 AND project_id = $2 ORDER BY position, number`,
+    `SELECT ${CARD} FROM public.cards c
+     WHERE c.org_id = $1 AND c.project_id = $2 AND c.status <> 'done' AND c.deleted_at IS NULL
+     ORDER BY c.position, c.number`,
     [orgId, projectId],
   );
   return rows;
+}
+
+export async function countDoneCards(
+  { client, orgId }: OrgContext,
+  projectId: string,
+): Promise<number> {
+  const { rows } = await client.query<{ count: number }>(
+    `SELECT count(*)::integer AS count FROM public.cards
+     WHERE org_id = $1 AND project_id = $2 AND done_at IS NOT NULL AND deleted_at IS NULL`,
+    [orgId, projectId],
+  );
+  return rows[0]?.count ?? 0;
+}
+
+/** จุดที่อ่านถึงแล้ว at ละเอียดถึงไมโครวินาที ห้ามแปลงเป็น Date เพราะจะตัดเศษแล้วข้ามการ์ด */
+export type PagePoint = { at: string; number: number };
+export type Page<T> = { cards: T[]; next: PagePoint | null };
+type PageRequest = { after: PagePoint | null; limit: number };
+
+const toText = (column: string) =>
+  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+/** การ์ดที่เสร็จ จากล่าสุดไปเก่าสุด */
+export const listDoneCards = (context: OrgContext, projectId: string, page: PageRequest) =>
+  readPage<Card>(
+    context,
+    projectId,
+    page,
+    "done_at",
+    "c.done_at IS NOT NULL AND c.deleted_at IS NULL",
+  );
+
+/** การ์ดที่ลบและยังกู้คืนได้ จากล่าสุดไปเก่าสุด */
+export const listDeletedCards = (context: OrgContext, projectId: string, page: PageRequest) =>
+  readPage<Card & { deleted_at: string }>(
+    context,
+    projectId,
+    page,
+    "deleted_at",
+    `c.deleted_at > now() - interval '${RESTORE_DAYS} days'`,
+    `, ${toText("c.deleted_at")} AS deleted_at`,
+  );
+
+async function readPage<T extends Card>(
+  { client, orgId }: OrgContext,
+  projectId: string,
+  { after, limit }: PageRequest,
+  sortBy: "done_at" | "deleted_at",
+  filter: string,
+  extra = "",
+): Promise<Page<T>> {
+  const { rows } = await client.query<T & { page_at: string }>(
+    `SELECT ${CARD}${extra}, ${toText(`c.${sortBy}`)} AS page_at FROM public.cards c
+     WHERE c.org_id = $1 AND c.project_id = $2 AND ${filter}
+       AND ($3::timestamptz IS NULL OR (c.${sortBy}, c.number) < ($3::timestamptz, $4::integer))
+     ORDER BY c.${sortBy} DESC, c.number DESC LIMIT $5`,
+    [orgId, projectId, after?.at ?? null, after?.number ?? null, limit + 1],
+  );
+  const shown = rows.slice(0, limit);
+  const last = rows.length > limit ? shown.at(-1) : undefined;
+  return {
+    cards: shown.map(({ page_at, ...card }) => card as unknown as T),
+    next: last ? { at: last.page_at, number: last.number } : null,
+  };
+}
+
+/** อ่านการ์ดตามลำดับเลขที่ส่ง */
+export async function readCards(
+  { client, orgId }: OrgContext,
+  projectId: string,
+  numbers: number[],
+): Promise<Card[]> {
+  const { rows } = await client.query<Card>(
+    `SELECT ${CARD} FROM public.cards c
+     WHERE c.org_id = $1 AND c.project_id = $2 AND c.number = ANY ($3::integer[])
+       AND c.deleted_at IS NULL
+     ORDER BY array_position($3::integer[], c.number)`,
+    [orgId, projectId, numbers],
+  );
+  return rows;
+}
+
+export async function readFullCard(
+  { client, orgId }: OrgContext,
+  projectId: string,
+  number: number,
+): Promise<FullCard> {
+  const { rows } = await client.query<FullCard>(
+    `SELECT c.number, c.type, c.title, c.status, c.detail, c.version,
+       (SELECT coalesce(
+          json_agg(json_build_object('id', s.id, 'title', s.title, 'done', s.done_at IS NOT NULL)
+            ORDER BY s.position), '[]')
+        FROM public.subtasks s
+        WHERE s.org_id = c.org_id AND s.project_id = c.project_id AND s.card_id = c.id) AS subtasks
+     FROM public.cards c
+     WHERE c.org_id = $1 AND c.project_id = $2 AND c.number = $3 AND c.deleted_at IS NULL`,
+    [orgId, projectId, number],
+  );
+  if (!rows[0]) throw new CardNotFoundError([number]);
+  return rows[0];
+}
+
+export type CardRow = {
+  id: string;
+  number: number;
+  type: CardType;
+  status: CardStatus;
+};
+
+/** อ่านการ์ดที่จะแก้ ตามลำดับที่ส่ง ต้องเรียก lockProject ก่อน */
+export async function findCards(
+  { client, orgId }: OrgContext,
+  projectId: string,
+  numbers: number[],
+): Promise<CardRow[]> {
+  const { rows } = await client.query<CardRow>(
+    `SELECT id, number, type, status FROM public.cards
+     WHERE org_id = $1 AND project_id = $2 AND number = ANY ($3::integer[]) AND deleted_at IS NULL
+     ORDER BY array_position($3::integer[], number)`,
+    [orgId, projectId, numbers],
+  );
+  const found = new Set(rows.map(({ number }) => number));
+  const missing = numbers.filter((number) => !found.has(number));
+  if (missing.length > 0) throw new CardNotFoundError(missing);
+  return rows;
+}
+
+export async function findCard(
+  context: OrgContext,
+  projectId: string,
+  number: number,
+): Promise<CardRow> {
+  const [card] = await findCards(context, projectId, [number]);
+  if (!card) throw new CardNotFoundError([number]);
+  return card;
+}
+
+/** ต้องเรียก lockProject ก่อน จำนวนจึงไม่เปลี่ยนระหว่างนี้ */
+export async function requireRoom(
+  { client, orgId }: OrgContext,
+  projectId: string,
+  adding: number,
+  limit: number,
+): Promise<void> {
+  const { rows } = await client.query<{ open: number }>(
+    `SELECT count(*)::integer AS open FROM public.cards
+     WHERE org_id = $1 AND project_id = $2 AND status <> 'done' AND deleted_at IS NULL`,
+    [orgId, projectId],
+  );
+  if ((rows[0]?.open ?? 0) + adding > limit) throw new OpenCardLimitError();
+}
+
+/** ตำแหน่งท้ายสุดของช่อง นับการ์ดที่ลบด้วยเพื่อไม่ให้ตำแหน่งซ้ำ */
+export async function lastPosition(
+  { client, orgId }: OrgContext,
+  projectId: string,
+  status: CardStatus,
+): Promise<number> {
+  const { rows } = await client.query<{ last: number }>(
+    `SELECT coalesce(max(position), 0) AS last FROM public.cards
+     WHERE org_id = $1 AND project_id = $2 AND status = $3`,
+    [orgId, projectId, status],
+  );
+  return rows[0]?.last ?? 0;
 }
 
 type NewCard = {
   title: string;
   type: CreatableCardType;
   createKey: string;
-  /** ชื่อของผู้ใช้ใน session */
-  actorName: string;
   limit: number;
 };
-export type CreateCardResult =
-  { result: "created" | "existing" | "idempotency_mismatch"; card: Card } | { result: "limit" };
+export type CreateCardResult = {
+  result: "created" | "existing" | "idempotency_mismatch";
+  card: Card;
+};
 
 export async function createCard(
-  context: OrgContext,
+  context: ActorContext,
   projectId: string,
-  { title, type, createKey, actorName, limit }: NewCard,
+  { title, type, createKey, limit }: NewCard,
 ): Promise<CreateCardResult> {
   const { client, orgId, userId } = context;
-  await limitLockWait(context);
-  // ล็อกโปรเจกต์ก่อน แล้วจึงอ่านในคำสั่งถัดไป เพื่อให้เห็นผลของคำขอก่อนหน้า
-  const { rowCount } = await client.query(
-    "SELECT 1 FROM public.projects WHERE org_id = $1 AND id = $2 FOR NO KEY UPDATE",
-    [orgId, projectId],
-  );
-  if (!rowCount) throw new ProjectNotFoundError();
+  await lockProject(context, projectId);
 
   const fingerprint = createHash("sha256")
     .update(JSON.stringify([userId, type, title]))
     .digest();
-  const { rows: sameKey } = await client.query<Card & { is_same: boolean }>(
-    `SELECT number, type, title, status, create_hash = $4 AS is_same FROM public.cards
+  const { rows: sameKey } = await client.query<{ number: number; is_same: boolean }>(
+    `SELECT number, create_hash = $4 AS is_same FROM public.cards
      WHERE org_id = $1 AND project_id = $2 AND create_key = $3`,
     [orgId, projectId, createKey, fingerprint],
   );
   if (sameKey[0]) {
-    const { is_same, ...card } = sameKey[0];
-    return { result: is_same ? "existing" : "idempotency_mismatch", card };
+    const { number, is_same } = sameKey[0];
+    // การ์ดที่ลบแล้วตอบว่าไม่พบ ก่อนบอกว่าข้อมูลตรงกันหรือไม่
+    return {
+      result: is_same ? "existing" : "idempotency_mismatch",
+      card: await readCard(context, projectId, number),
+    };
   }
 
-  const { rows: counts } = await client.query<{ open: number; last_position: number }>(
-    `SELECT count(*) FILTER (WHERE status <> 'done')::integer AS open,
-       coalesce(max(position), 0) AS last_position
-     FROM public.cards WHERE org_id = $1 AND project_id = $2`,
-    [orgId, projectId],
-  );
-  const { open, last_position } = counts[0] ?? { open: 0, last_position: 0 };
-  if (open >= limit) return { result: "limit" };
-
-  const { rows } = await client.query<Card & { id: string }>(
+  await requireRoom(context, projectId, 1, limit);
+  const position = (await lastPosition(context, projectId, "todo")) + 1;
+  const { rows } = await client.query<{ id: string; number: number }>(
     `WITH project AS (
        UPDATE public.projects SET last_card_no = last_card_no + 1
        WHERE org_id = $1 AND id = $2 RETURNING last_card_no
@@ -74,16 +278,23 @@ export async function createCard(
      INSERT INTO public.cards
        (org_id, project_id, number, type, title, position, create_key, create_hash)
      SELECT $1, $2, last_card_no, $3, $4, $5, $6, $7 FROM project
-     RETURNING id, number, type, title, status`,
-    [orgId, projectId, type, title, last_position + 1, createKey, fingerprint],
+     RETURNING id, number`,
+    [orgId, projectId, type, title, position, createKey, fingerprint],
   );
   if (!rows[0]) throw new Error("เพิ่มการ์ดแล้วไม่ได้แถวกลับมา");
-  const { id, ...card } = rows[0];
-  await client.query(
-    `INSERT INTO public.events
-       (org_id, project_id, card_id, actor_kind, actor_id, actor_name, action, detail)
-     VALUES ($1, $2, $3, 'user', $4, $5, 'card_created', $6)`,
-    [orgId, projectId, id, userId, actorNameInHistory(actorName), { type, title }],
-  );
-  return { result: "created", card };
+  const { id, number } = rows[0];
+  await addEvents(context, projectId, [
+    { cardId: id, action: "card_created", detail: { type, title } },
+  ]);
+  return { result: "created", card: await readCard(context, projectId, number) };
+}
+
+export async function readCard(
+  context: OrgContext,
+  projectId: string,
+  number: number,
+): Promise<Card> {
+  const [card] = await readCards(context, projectId, [number]);
+  if (!card) throw new CardNotFoundError([number]);
+  return card;
 }

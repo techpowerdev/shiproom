@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeEach, expect, inject, test } from "vitest";
-import { createCard } from "../../src/db/cards.ts";
+import { createCard, OpenCardLimitError } from "../../src/db/cards.ts";
 import { createPool } from "../../src/db/pool.ts";
 import { createProject } from "../../src/db/projects.ts";
 import { withOrg } from "../../src/db/with-org.ts";
-import { newOrgId, signIn, type TestUser } from "../support/accounts.ts";
+import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { addCard, newProject } from "../support/projects.ts";
 
 const { appUrl, migrateUrl } = inject("database");
@@ -39,19 +39,24 @@ test("เหลืออีกหนึ่งก่อนครบเพดา�
   const { id } = await newProject(pool, user, orgId, "AAA");
   await addCard(pool, user, orgId, id);
   await addCard(pool, user, orgId, id);
-  await owner.query("UPDATE cards SET status = 'done' WHERE project_id = $1 AND number = 1", [id]);
+  await owner.query(
+    "UPDATE cards SET status = 'done', done_at = now() WHERE project_id = $1 AND number = 1",
+    [id],
+  );
 
   const keys = [randomUUID(), randomUUID(), randomUUID()];
   const create = (createKey: string) =>
     inOrg((context) =>
-      createCard(context, id, {
+      createCard({ ...context, actorName: "ก" }, id, {
         title: "ใหม่",
         type: "general",
         createKey,
-        actorName: "ก",
         limit: 2,
       }),
-    );
+    ).catch((error: unknown) => {
+      if (error instanceof OpenCardLimitError) return { result: "limit" };
+      throw error;
+    });
   const outcomes = await Promise.all(keys.map(create));
   expect(statusesOf(outcomes)).toEqual(["created", "limit", "limit"]);
 
@@ -73,11 +78,10 @@ test("BR-08 บันทึกประวัติไม่ได้แล้�
       WHEN (NEW.actor_name = 'ประวัติล้มเหลว') EXECUTE FUNCTION fail_event();`);
   await expect(
     inOrg((context) =>
-      createCard(context, id, {
+      createCard({ ...context, actorName: "ประวัติล้มเหลว" }, id, {
         title: "ใหม่",
         type: "build",
         createKey: "k",
-        actorName: "ประวัติล้มเหลว",
         limit: 10,
       }),
     ),
@@ -97,7 +101,12 @@ test("BR-08 บัญชีของแอปแก้ ลบ อ่าน ห�
     "SELECT * FROM events",
     "INSERT INTO events (at) VALUES (now())",
     "DELETE FROM cards",
-    "UPDATE cards SET title = 'x'",
+    "UPDATE cards SET number = 9",
+    "UPDATE cards SET type = 'general'",
+    "UPDATE cards SET create_key = 'x'",
+    "UPDATE subtasks SET title = 'x'",
+    "UPDATE subtask_requests SET key = 'x'",
+    "DELETE FROM subtask_requests",
     "UPDATE projects SET key = 'XX'",
     "DELETE FROM projects",
   ]) {
@@ -129,4 +138,48 @@ test("การ์ดและโปรเจกต์ชี้ข้ามอ�
   ).rejects.toThrow("row-level security");
   const seen = await inOrg(({ client }) => client.query("SELECT 1 FROM projects"));
   expect(seen.rowCount).toBe(0);
+});
+
+test("board/002 มอบหมายคนนอกองค์กรไม่ได้ และออกจากองค์กรแล้วไม่เหลือผู้รับผิดชอบ (AC-12)", async () => {
+  const { id } = await newProject(pool, user, orgId, "AAA");
+  await addCard(pool, user, orgId, id);
+  const other = await signIn(pool, { email: `${randomUUID()}@example.com` });
+  const assign = () =>
+    inOrg(({ client }) =>
+      client.query("UPDATE cards SET assignee_user_id = $1 WHERE project_id = $2", [other.id, id]),
+    );
+  await expect(assign()).rejects.toThrow("foreign key");
+  await joinOrg(pool, user, orgId, other);
+  await assign();
+  await owner.query("DELETE FROM memberships WHERE org_id = $1 AND user_id = $2", [
+    orgId,
+    other.id,
+  ]);
+  const { rows } = await owner.query(
+    "SELECT org_id, assignee_user_id FROM cards WHERE project_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([{ org_id: orgId, assignee_user_id: null }]);
+});
+
+test("board/002 งานย่อยชี้ข้ามองค์กรไม่ได้แม้เขียน SQL ตรง (AC-19)", async () => {
+  const other = await signIn(pool);
+  const otherOrg = await newOrgId(pool, other);
+  const theirs = await newProject(pool, other, otherOrg, "BBB");
+  await addCard(pool, other, otherOrg, theirs.id);
+  const { rows } = await owner.query("SELECT id FROM cards WHERE project_id = $1", [theirs.id]);
+  for (const [table, columns, values] of [
+    ["subtasks", "title, position", "'x', 1"],
+    ["subtask_requests", "key, hash", "'k', sha256('x')"],
+  ]) {
+    const insert = (org: string) =>
+      inOrg(({ client }) =>
+        client.query(
+          `INSERT INTO ${table} (org_id, project_id, card_id, ${columns}) VALUES ($1, $2, $3, ${values})`,
+          [org, theirs.id, rows[0].id],
+        ),
+      );
+    await expect(insert(orgId)).rejects.toThrow("foreign key");
+    await expect(insert(otherOrg)).rejects.toThrow("row-level security");
+  }
 });

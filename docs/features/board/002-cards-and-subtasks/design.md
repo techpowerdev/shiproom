@@ -36,7 +36,7 @@ Migration ใหม่ เลขถัดจากไฟล์ล่าสุด
 - **สิทธิ์ `UPDATE` ของแอป:** `cards` (`title`, `detail`, `assignee_user_id`, `version`, `status`, `position`, `returned_count`, `done_at`, `deleted_at`) และ `subtasks` (`done_by`, `done_at`) เท่านั้น ลบแถวได้เฉพาะ `subtasks` เทสต์เดิมที่ลอง `UPDATE cards SET title` เปลี่ยนไปลองคอลัมน์ที่ยังห้าม เช่น `number`
 - แยก `assignee_user_id` แทน `assignee_kind` กับ `assignee_id` ใน DATABASE-SCHEMA เพื่อให้มี foreign key จริง สเปกของ agent เพิ่ม `assignee_agent_id` และ `CHECK` ว่ามีได้อย่างเดียว
 - `position` ใช้ค่ากลางระหว่างเพื่อนบ้าน เมื่อช่องว่างแคบเกินให้เรียงเลขใหม่ทั้งช่องใน transaction เดียวกัน (AC-10)
-- ช่องเสร็จเรียงตาม `done_at` ใหม่ไปเก่า แล้วตามเลขการ์ดใหม่ไปเก่า cursor คือสองค่านี้ โดยเก็บเวลาเป็นข้อความละเอียดถึงไมโครวินาที ห้ามผ่าน `Date` ของ JavaScript ซึ่งตัดเศษแล้วข้ามการ์ดได้ การ์ดที่ลบใช้แบบเดียวกันกับ `deleted_at` `done_at` มาจาก `now()` ของฐานข้อมูล และว่างเมื่อการ์ดไม่ได้อยู่ช่องเสร็จ
+- ช่องเสร็จเรียงตาม `done_at` ใหม่ไปเก่า แล้วตามเลขการ์ดใหม่ไปเก่า cursor คือสองค่านี้ โดยเก็บเวลาเป็นข้อความละเอียดถึงไมโครวินาที ห้ามผ่าน `Date` ของ JavaScript ซึ่งตัดเศษแล้วข้ามการ์ดได้ การ์ดที่ลบใช้แบบเดียวกันกับ `deleted_at` `done_at` มาจาก `statement_timestamp()` ของฐานข้อมูล (หลังได้ล็อก) และว่างเมื่อการ์ดไม่ได้อยู่ช่องเสร็จ โดยมี `CHECK` บังคับ
 - `version` เพิ่มเมื่อแก้ชื่อหรือรายละเอียดเท่านั้น การติ๊กหรือย้ายจึงไม่ทำให้คนที่กำลังพิมพ์บันทึกไม่ได้
 - ทุก query เดิมใน `src/db/cards.ts` ต้องรู้จัก `deleted_at`: อ่านบอร์ด, นับเพดาน และหาคีย์เดิมซึ่งต้องดู `deleted_at` ก่อนเทียบแฮช (AC-15) ส่วน `max(position)` นับรวมที่ลบได้
 
@@ -66,6 +66,8 @@ Migration ใหม่ เลขถัดจากไฟล์ล่าสุด
 | `subtasks_added` | `titles` |
 | `subtask_ticked`, `subtask_unticked`, `subtask_removed` | `subtask_id`, `title` |
 
+`events.at` เปลี่ยนค่าเริ่มต้นเป็น `clock_timestamp()` เพราะ `now()` คือเวลาที่ transaction เริ่ม คำสั่งที่รอล็อกจึงได้เวลาก่อนคำสั่งที่ทำเสร็จไปแล้ว
+
 คำสั่งเดียวที่ติ๊กแล้วการ์ดย้ายด้วยได้สองรายการ รายการละหนึ่งการ์ดเมื่อสั่งหลายใบ
 
 ## API
@@ -84,7 +86,7 @@ Migration ใหม่ เลขถัดจากไฟล์ล่าสุด
 
 | Method | Path | Output |
 |---|---|---|
-| GET | `.../projects/:project` | เพิ่มผู้รับผิดชอบ จำนวนงานย่อย ช่องเสร็จ 50 ใบล่าสุดพร้อม `next_cursor` และจำนวนทั้งหมด ไม่คืน `detail` |
+| GET | `.../projects/:project` | เพิ่มผู้รับผิดชอบ (PR ที่ 2) จำนวนงานย่อย ช่องเสร็จ 50 ใบล่าสุดพร้อม `next_cursor` และจำนวนทั้งหมด ไม่คืน `detail` |
 | GET | `.../projects/:project/cards/:no` | การ์ดเต็มพร้อมงานย่อย |
 | GET | `.../projects/:project/cards?status=done&cursor=` | การ์ดที่เสร็จหน้าถัดไป |
 | GET | `.../projects/:project/cards?deleted=true&cursor=` | การ์ดที่ลบไม่เกิน 30 วัน |

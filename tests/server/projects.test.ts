@@ -63,7 +63,11 @@ test("เจ้าของสร้างโปรเจกต์แล้ว�
   const b = await projectOf(await create(asOwner, "AAA", "ZB"));
   const a = await projectOf(await create(asOwner, "AAA", "ZA"));
   expect(await listProjects(asMember)).toEqual([a, b, project]);
-  expect(await json(await board(asMember, project.id))).toEqual({ project, cards: [] });
+  expect(await json(await board(asMember, project.id))).toEqual({
+    project,
+    cards: [],
+    done: { total: 0, next_cursor: null },
+  });
 });
 
 test("สมาชิกสร้างหรือเปลี่ยนชื่อโปรเจกต์ไม่ได้ แม้ข้อมูลผิดหรือโปรเจกต์ไม่มีอยู่ (AC-2)", async () => {
@@ -134,14 +138,15 @@ test("บอร์ดคืนการ์ดทุกสถานะตาม�
   for (const title of ["ก", "ข", "ค", "ง"]) await addCard(pool, owner, orgId, id, title);
   await db.query(
     `UPDATE cards SET position = 10 - number,
-       status = (ARRAY['todo', 'in_progress', 'review', 'done'])[number] WHERE project_id = $1`,
+       status = (ARRAY['todo', 'in_progress', 'review', 'done'])[number],
+       done_at = CASE WHEN number = 4 THEN now() END WHERE project_id = $1`,
     [id],
   );
   expect((await cardsOf(id)).map(({ number, status }) => [number, status])).toEqual([
-    [4, "done"],
     [3, "review"],
     [2, "in_progress"],
     [1, "todo"],
+    [4, "done"],
   ]);
 });
 
@@ -155,7 +160,13 @@ test("สมาชิกเพิ่ม 20 ใบพร้อมกันได�
   expect((await cardsOf(id)).map(({ number }) => number)).toEqual(numbers);
 
   const card = await cardOf(await add(asMember, id, { title: " สุดท้าย ", type: "build" }));
-  expect(card).toEqual({ number: 21, type: "build", title: "สุดท้าย", status: "todo" });
+  expect(card).toEqual({
+    number: 21,
+    type: "build",
+    title: "สุดท้าย",
+    status: "todo",
+    subtasks: { total: 0, done: 0 },
+  });
 });
 
 test("ส่งคีย์เดิมซ้ำได้การ์ดเดิม แม้การ์ดถูกแก้ไปแล้ว (AC-8)", async () => {
@@ -276,6 +287,7 @@ test("โปรเจกต์ขององค์กรอื่น ที่�
   expect(await json(await board(asStranger, theirs.id, otherOrg))).toEqual({
     project: theirs,
     cards: [expect.objectContaining({ number: 1 })],
+    done: { total: 0, next_cursor: null },
   });
 });
 

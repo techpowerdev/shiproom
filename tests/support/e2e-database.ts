@@ -26,9 +26,10 @@ export async function seedCards(
        WHERE org_id = $1 AND key = $2
        RETURNING org_id, id, last_card_no - $3 AS last_no
      )
-     INSERT INTO cards (org_id, project_id, number, type, title, status, position, create_key, create_hash)
+     INSERT INTO cards (org_id, project_id, number, type, title, status, done_at, position,
+       create_key, create_hash)
      SELECT org_id, id, last_no + n, coalesce(card->>'type', 'build'), card->>'title',
-            coalesce(card->>'status', 'todo'), last_no + n, gen_random_uuid(), sha256('seed')
+            coalesce(card->>'status', 'todo'), CASE card->>'status' WHEN 'done' THEN now() END, last_no + n, gen_random_uuid(), sha256('seed')
      FROM project, jsonb_array_elements($4::jsonb) WITH ORDINALITY AS list (card, n)`,
     [orgId, key, cards.length, JSON.stringify(cards)],
   );

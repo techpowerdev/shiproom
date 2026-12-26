@@ -1,4 +1,4 @@
-import type { OrgContext } from "./with-org.ts";
+import { type OrgContext, OrgNotFoundError } from "./with-org.ts";
 
 export type Project = { id: string; key: string; name: string };
 
@@ -12,6 +12,26 @@ export class ProjectNotFoundError extends Error {
 // คำขอที่รอล็อกถือการเชื่อมต่อไว้ จึงไม่ให้รอนานจนคนอื่นใช้ไม่ได้
 export async function limitLockWait({ client }: OrgContext): Promise<void> {
   await client.query("SET LOCAL lock_timeout = '5s'");
+}
+
+/**
+ * ทุกคำสั่งที่แก้การ์ดเริ่มที่นี่ คำสั่งในโปรเจกต์เดียวกันจึงเข้าทีละคำขอ
+ * ต้องอ่านข้อมูลหลังจากนี้เท่านั้น เพื่อให้เห็นผลของคำขอก่อนหน้า
+ */
+export async function lockProject(context: OrgContext, projectId: string): Promise<void> {
+  const { client, orgId, userId } = context;
+  await limitLockWait(context);
+  const { rowCount } = await client.query(
+    "SELECT 1 FROM public.projects WHERE org_id = $1 AND id = $2 FOR NO KEY UPDATE",
+    [orgId, projectId],
+  );
+  if (!rowCount) throw new ProjectNotFoundError();
+  // ผู้ทำอาจถูกเอาออกจากองค์กรระหว่างที่รอล็อก
+  const { rowCount: isMember } = await client.query(
+    "SELECT 1 FROM public.memberships WHERE org_id = $1 AND user_id = $2",
+    [orgId, userId],
+  );
+  if (!isMember) throw new OrgNotFoundError();
 }
 
 export async function listProjects({ client, orgId }: OrgContext): Promise<Project[]> {

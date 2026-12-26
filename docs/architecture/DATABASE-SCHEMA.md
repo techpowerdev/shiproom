@@ -42,7 +42,8 @@ erDiagram
 | `sprints` | รอบงาน | `name`, `goal`, `starts_on`, `ends_on`, `status` | รันได้ทีละหนึ่ง (BR-09) |
 | `lists` | ที่พักงาน | `name` | – |
 | `cards` | งาน | ดูด้านล่าง | อยู่ในสปรินต์หรือลิสต์ได้อย่างเดียว |
-| `subtasks` | งานย่อย | `title`, `done_by`, `done_at`, `approved_at` | – |
+| `subtasks` | งานย่อย | `title`, `position`, `done_by`, `done_at`, `approved_at` (ยังไม่สร้าง) | ติ๊กแล้วหรือไม่ดูจาก `done_at` แอปแก้ได้เฉพาะ `done_by` และ `done_at` |
+| `subtask_requests` | คีย์ของคำสั่งเพิ่มงานย่อย | `card_id`, `key`, `hash` | คีย์ไม่ซ้ำต่อการ์ด แอปแก้หรือลบไม่ได้ |
 | `questions` | คำถามและคำตอบ | `text`, `answer`, `answered_by` | – |
 | `events` | ประวัติ | `actor_kind`, `actor_id`, `actor_name`, `action`, `detail`, `at` | แอปเพิ่มได้อย่างเดียว แก้หรือลบไม่ได้ (BR-08) |
 
@@ -50,7 +51,7 @@ erDiagram
 
 ### ตารางที่มีกติกามากที่สุด
 
-ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา ส่วนที่สร้างแล้วอยู่ใน [design ของ board/001](../features/board/001-projects-and-board/design.md#ข้อมูล) และ migration ที่เหลือเป็นแนวทางของสเปกถัดไป
+ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา ส่วนที่สร้างแล้วอยู่ใน design ของ [board/001](../features/board/001-projects-and-board/design.md#ข้อมูล) กับ [board/002](../features/board/002-cards-and-subtasks/design.md#ข้อมูล) และ migration ที่เหลือเป็นแนวทางของสเปกถัดไป
 
 ```sql
 CREATE TABLE organizations (
@@ -99,11 +100,11 @@ CREATE TABLE cards (
   sprint_id uuid,
   list_id uuid,
   checks_card_id uuid,
-  assignee_kind text CHECK (assignee_kind IN ('user', 'agent')),
-  assignee_id uuid,
+  assignee_user_id uuid,
   position double precision NOT NULL,
   tokens_reported bigint NOT NULL DEFAULT 0,
   returned_count integer NOT NULL DEFAULT 0,
+  done_at timestamptz,
   deleted_at timestamptz,
   PRIMARY KEY (org_id, project_id, id),
   UNIQUE (org_id, project_id, number),
@@ -117,7 +118,10 @@ CREATE TABLE cards (
   CHECK (sprint_id IS NULL OR list_id IS NULL),
   CHECK (checks_card_id IS NULL OR type = 'qa'),
   CHECK (type <> 'qa' OR status <> 'review'),
-  CHECK ((assignee_kind IS NULL) = (assignee_id IS NULL))
+  CHECK ((status = 'done') = (done_at IS NOT NULL)),
+  -- มอบหมายคนนอกองค์กรไม่ได้ สเปกของ agent จะเพิ่ม assignee_agent_id และให้มีได้อย่างเดียว
+  FOREIGN KEY (org_id, assignee_user_id) REFERENCES memberships (org_id, user_id)
+    ON DELETE SET NULL (assignee_user_id)
 );
 -- งานสร้างหนึ่งใบมีการ์ด QA ได้ใบเดียว
 CREATE UNIQUE INDEX one_qa_per_build
@@ -166,7 +170,7 @@ CREATE POLICY cards_same_org ON cards
 
 | ข้อมูล | เก็บนานเท่าไร | ลบอย่างไร |
 |---|---|---|
-| การ์ด คำขอ โปรเจกต์ที่ลบ | 30 วัน | ซ่อนทันที แล้วลบถาวรโดยงานทำความสะอาด |
+| การ์ด คำขอ โปรเจกต์ที่ลบ | 30 วัน | ซ่อนทันที แล้วลบถาวรโดยงานทำความสะอาด ตอนนี้การ์ดยังไม่ถูกลบถาวร ครบ 30 วันแล้วกู้คืนไม่ได้แต่ข้อมูลยังอยู่ สเปกลบถาวรต้องเสร็จก่อนเปิดให้คนนอกทีมเจ้าของระบบใช้ |
 | ประวัติ | ตามอายุโปรเจกต์ | ไปพร้อมโปรเจกต์ |
 | Session | 30 วันนับจากใช้ล่าสุด ไม่เกิน 90 วันนับจากล็อกอิน | งานทำความสะอาด |
 | บัญชีที่ไม่อยู่ในองค์กรใด | ล็อกอินล่าสุดเกิน 30 วันและไม่มี session ที่ใช้ได้ | งานทำความสะอาด |
