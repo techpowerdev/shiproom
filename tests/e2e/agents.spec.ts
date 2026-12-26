@@ -84,13 +84,66 @@ test("เพิ่ม agent แล้วต่อได้ และ token แ�
   await button(page, "เสร็จแล้ว").click();
   await expect(dialog(page)).toBeHidden();
   await expect(agentList(page)).toContainText("ยังไม่ได้ใช้ token นี้");
-  await expect(agentList(page)).toContainText("หมดอายุ");
+  await expect(agentList(page)).toContainText("AI");
   expect(await page.content()).not.toContain(token);
   await expectUsable(page);
 
   expect(await connect(page, token)).toBe(200);
   await returnToTab(page);
   await expect(agentList(page)).toContainText("ใช้ล่าสุด");
+});
+
+test("เวลาที่ออก วันหมดอายุ และเวลาที่ใช้ แสดงตามเขตเวลาขององค์กร (AC-12, AC-21)", async ({
+  page,
+  user,
+}) => {
+  await openTeam(user);
+  await nameField(page).fill("Claude");
+  const created = page.waitForResponse((response) => response.request().method() === "POST");
+  await button(page, "เพิ่ม").click();
+  const { expires_at } = await (await created).json();
+  const shown = new Intl.DateTimeFormat("th-TH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Bangkok",
+  }).format(new Date(expires_at));
+  await expect(dialog(page)).toContainText(`ใช้ได้ถึง ${shown}`);
+  await button(page, "เสร็จแล้ว").click();
+
+  await page.route("**/agents", async (route) => {
+    const response = await route.fetch();
+    const body = JSON.stringify(await response.json())
+      .replace(/"token_created_at":"[^"]*"/, '"token_created_at":"2030-01-01T20:00:00Z"')
+      .replace(/"token_expires_at":"[^"]*"/, '"token_expires_at":"2030-04-01T20:00:00Z"')
+      .replace(/"last_used_at":null/, '"last_used_at":"2030-02-01T20:00:00Z"');
+    await route.fulfill({ response, body });
+  });
+  await returnToTab(page);
+  await expect(agentList(page)).toContainText("ออก token 2 ม.ค. 2573 03:00");
+  await expect(agentList(page)).toContainText("หมดอายุ 2 เม.ย. 2573 03:00");
+  await expect(agentList(page)).toContainText("ใช้ล่าสุด 2 ก.พ. 2573 03:00");
+});
+
+test("หมดเวลาล็อกอินระหว่างเปิดกล่อง token แล้ว token หายจากจอ (AC-14)", async ({ page, user }) => {
+  await openTeam(user);
+  await nameField(page).fill("Claude");
+  await button(page, "เพิ่ม").click();
+  await expect(command(page)).toBeVisible();
+  await page.context().clearCookies();
+  await returnToTab(page);
+  await expect(page.getByRole("link", { name: "เข้าสู่ระบบด้วย Google" })).toBeVisible();
+  expect(await page.content()).not.toContain("shiproom_agent_");
+});
+
+test("ถูกปฏิเสธสิทธิ์ตอนยืนยัน เห็นเหตุผลจากเซิร์ฟเวอร์ (AC-6)", async ({ page, user }) => {
+  await openTeam(user);
+  await addAgent(page, "Claude");
+  const error = { code: "FORBIDDEN", message: "เฉพาะเจ้าขององค์กร", request_id: "test" };
+  await page.route("**/agents/*", (route) => route.fulfill({ status: 403, json: { error } }));
+  await button(page, "เอาออก Claude").click();
+  await button(page, "เอาออก").click();
+  await expect(page.getByText("เฉพาะเจ้าขององค์กร")).toBeVisible();
+  await expect(dialog(page)).toBeHidden();
 });
 
 test("token หายเมื่อเปลี่ยนหน้าหรือโหลดใหม่ (AC-14)", async ({ page, user }) => {

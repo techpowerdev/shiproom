@@ -88,6 +88,7 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
   const [issued, setIssued] = useState<IssuedToken>();
   const [asking, setAsking] = useState<Asking>();
   const [message, setMessage] = useState<string>();
+  const [isAdding, setIsAdding] = useState(false);
   const isOwner = org.role === "owner";
 
   // กลับมาจากการรันคำสั่งต่อ แล้วเห็นว่า token ถูกใช้แล้วหรือยัง
@@ -109,6 +110,7 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
   /** คืนเหตุผลถ้าเพิ่มไม่ได้ */
   const add = async (name: string): Promise<string | undefined> => {
     setMessage(undefined);
+    setIsAdding(true);
     try {
       if (!(await isStillSignedInAs(userId))) {
         location.reload();
@@ -127,6 +129,8 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
       if (reason === "name_taken") return NAME_TAKEN;
       if (reason === "limit") return LIMIT_REACHED;
       return explain(failure);
+    } finally {
+      setIsAdding(false);
     }
   };
 
@@ -148,12 +152,13 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
       const { status } = readFailure(failure);
       if (status === 401) return onSignedOut();
       await refresh();
-      if (status !== 404) throw failure;
+      if (status !== 404 && status !== 403) throw failure;
       setAsking(undefined);
-      setMessage(LIST_CHANGED);
+      setMessage(status === 404 ? LIST_CHANGED : explain(failure));
     }
   };
 
+  // ปุ่มในรายการปิดระหว่างเพิ่ม เพื่อไม่ให้ token สองตัวทับกันบนจอ
   const ask = (next: Asking) => {
     setMessage(undefined);
     setAsking(next);
@@ -173,6 +178,7 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
           {agents.map((agent) => (
             <li key={agent.id}>
               <div>
+                <span className="agent-mark">AI</span>
                 <strong>
                   <bdi>{agent.name}</bdi>
                 </strong>
@@ -184,6 +190,7 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
                     type="button"
                     className="button"
                     aria-label={`ออก token ใหม่ ${agent.name}`}
+                    disabled={isAdding}
                     onClick={() => ask({ action: "replace", agent })}
                   >
                     ออก token ใหม่
@@ -192,6 +199,7 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
                     type="button"
                     className="button"
                     aria-label={`เอาออก ${agent.name}`}
+                    disabled={isAdding}
                     onClick={() => ask({ action: "remove", agent })}
                   >
                     เอาออก
@@ -215,6 +223,7 @@ function TeamView({ org, userId, project, agents, refresh, onSignedOut }: TeamVi
       )}
       {issued && (
         <TokenDialog
+          key={issued.token}
           issued={issued}
           projectKey={project.key}
           expiresAt={formatTime(issued.expires_at)}

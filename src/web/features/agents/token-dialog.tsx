@@ -50,6 +50,7 @@ export function TokenDialog({ issued, projectKey, expiresAt, onClose }: TokenDia
         className="connect-command"
         readOnly
         rows={8}
+        autoComplete="off"
         spellCheck={false}
         value={command}
         onFocus={(event) => event.target.select()}

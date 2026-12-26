@@ -33,3 +33,13 @@
   align-content: center;
   cursor: pointer;
 }
+
+.agent-mark {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 4px;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}

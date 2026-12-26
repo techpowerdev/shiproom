@@ -90,10 +90,12 @@ async function ask(browser: Browser, method: string, url: string) {
 }
 
 // ทุกตารางที่มี org_id รวมถึงตารางที่จะเพิ่มในอนาคต
+// ยกเว้น probe ที่ app-role.test.ts สร้างแล้วลบในฐานข้อมูลเดียวกันระหว่างที่เทสต์นี้รันอยู่
 async function snapshot(owner: pg.Pool, orgId: string): Promise<string> {
   const { rows: tables } = await owner.query<{ name: string }>(
     `SELECT quote_ident(table_name) AS name FROM information_schema.columns
-     WHERE table_schema = 'public' AND column_name = 'org_id' ORDER BY 1`,
+     WHERE table_schema = 'public' AND column_name = 'org_id' AND table_name <> 'probe'
+     ORDER BY 1`,
   );
   const read = async (table: string, column: string) =>
     (
