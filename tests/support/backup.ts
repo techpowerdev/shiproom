@@ -1,7 +1,9 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createSecureContext, TLSSocket } from "node:tls";
 import pg from "pg";
 import { LOCAL_ADMIN_URL, prepareLocalDatabase } from "../../src/db/local-database.ts";
 
@@ -34,6 +36,43 @@ export function newKey(dir: string, name: string) {
   execFileSync("age-keygen", ["-o", identity], { stdio: "ignore" });
   const recipient = execFileSync("age-keygen", ["-y", identity], { encoding: "utf8" }).trim();
   return { identity, recipient };
+}
+
+/** เซิร์ฟเวอร์ที่รับ TLS แบบ Postgres ด้วยใบรับรองที่ออกเอง และจำว่าได้ข้อมูลหลัง TLS หรือไม่ */
+export async function startSelfSignedPostgres(dir: string) {
+  const [keyFile, certFile] = [join(dir, "tls-key.pem"), join(dir, "tls-cert.pem")];
+  const subject = ["-subj", "/CN=127.0.0.2", "-addext", "subjectAltName=IP:127.0.0.2"];
+  execFileSync(
+    "openssl",
+    ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", ...subject].concat([
+      "-keyout",
+      keyFile,
+      "-out",
+      certFile,
+    ]),
+    { stdio: "ignore" },
+  );
+  const secureContext = createSecureContext({
+    key: await readFile(keyFile),
+    cert: await readFile(certFile),
+  });
+  const fake = { port: 0, handshakes: 0, received: 0, close: () => server.close() };
+  const server = createServer((socket) => {
+    socket.on("error", () => {});
+    // ข้อความแรกคือคำขอเปิด TLS ตอบ S แล้วจึงเริ่ม
+    socket.once("data", () => {
+      fake.handshakes += 1;
+      socket.write("S");
+      const secure = new TLSSocket(socket, { isServer: true, secureContext });
+      secure.on("error", () => {});
+      secure.on("data", (chunk) => {
+        fake.received += chunk.length;
+      });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.2", resolve));
+  fake.port = (server.address() as AddressInfo).port;
+  return fake;
 }
 
 /** รันคำสั่งแบบเดียวกับของจริง คืนรหัสจบและทุกอย่างที่พิมพ์ */

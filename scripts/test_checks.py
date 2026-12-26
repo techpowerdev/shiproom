@@ -92,6 +92,7 @@ class ChecksTest(unittest.TestCase):
         good = "on:\n  schedule:\n    - cron: x\n  workflow_dispatch:\njobs:\n  a:\n"
         self.assertEqual(self.check_workflow("backup.yml", good), 0)
         self.assertEqual(self.check_workflow("backup.yml", good.replace("jobs", "  push:\njobs")), 1)
+        self.assertEqual(self.check_workflow("backup.yml", good.replace("jobs", "  push :\njobs")), 1)
         self.assertEqual(self.check_workflow("backup.yml", "on: [push, schedule]\n"), 1)
         for extra in ("    services:\n", "    with: { cache: npm }\n", "    uses: actions/upload-artifact@x\n"):
             self.assertEqual(self.check_workflow("backup.yml", good + extra), 1)
@@ -99,6 +100,7 @@ class ChecksTest(unittest.TestCase):
     def test_other_workflows_cannot_reach_backup_secrets(self):
         self.assertEqual(self.check_workflow("ci.yml", "on: pull_request\njobs:\n  a: {}\n"), 0)
         self.assertEqual(self.check_workflow("ci.yml", "on: push\njobs: { a: { environment: backup } }\n"), 1)
+        self.assertEqual(self.check_workflow("ci.yml", 'a: { name: "x #1", environment: backup }\n'), 1)
         self.assertEqual(self.check_workflow("x.yaml", "on: pull_request_target\n"), 1)
         self.assertEqual(self.check_workflow("x.yaml", "on:\n  workflow_run:\n"), 1)
 

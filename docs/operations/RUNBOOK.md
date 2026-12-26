@@ -66,7 +66,7 @@ COMMIT;
 
 ต้องมีในเครื่อง: repo นี้ที่รัน `npm ci` แล้ว, Docker, [`age`](https://github.com/FiloSottile/age#installation) และไฟล์กุญแจถอดรหัส บน Windows ให้ทำใน WSL
 
-1. เลือกรอบใน [Actions > backup](https://github.com/techpowerdev/shiproom/actions/workflows/backup.yml) ที่เป็นสีเขียวและรันบน `develop` จดชื่อไฟล์และ SHA-256 จาก log และเทียบว่าบรรทัด "กุญแจ" ตรงกับกุญแจสาธารณะของคุณ
+1. เลือกรอบใน [Actions > backup](https://github.com/techpowerdev/shiproom/actions/workflows/backup.yml) ที่เป็นสีเขียว ใช้เฉพาะรอบที่เขียนว่า Scheduled หรือ Manually run บน `develop` ห้ามใช้รอบที่มาจาก pull request แล้วจดชื่อไฟล์และ SHA-256 จาก log และเทียบว่าบรรทัด "กุญแจ" ตรงกับกุญแจสาธารณะของคุณ
 2. ดาวน์โหลดไฟล์ชื่อนั้นจาก R2
 3. สร้างโปรเจกต์ใหม่ใน Neon แล้วทำข้อ 1 ถึง 3 ของ [ตั้ง staging ครั้งแรก](DEPLOYMENT.md#ตั้ง-staging-ครั้งแรก) และรัน [`setup-backup-role.sql`](../../src/db/setup-backup-role.sql) ใช้รหัสใหม่ทั้งสามบัญชี
 4. ใส่ที่อยู่ของ `shiproom_migrate` ใน `.env` ชื่อ `RESTORE_DATABASE_URL` แล้วรัน
@@ -78,7 +78,7 @@ COMMIT;
    ต้องเห็น "จำนวนแถวตรงกับตอนสำรอง" ถ้าไม่เห็น ห้ามใช้ฐานข้อมูลนี้ ให้ลบแล้วเริ่มข้อ 3 ใหม่
 5. **ก่อนเปิดให้คนใช้:** สิ่งที่ถูกลบหรือเอาออกหลังเวลาของสำเนาจะกลับมา ให้ตรวจรายชื่อสมาชิกและลบซ้ำ session และคำเชิญเก่าใช้ไม่ได้แล้ว ทุกคนต้องล็อกอินใหม่
 6. เปลี่ยน `DATABASE_URL` และ `MIGRATION_DATABASE_URL` ใน Render และ `BACKUP_DATABASE_URL` ใน GitHub เป็นฐานข้อมูลใหม่ แล้ว deploy ซึ่งจะรัน migration ที่ใหม่กว่าสำเนาให้เอง
-7. ลบ `RESTORE_DATABASE_URL` จาก `.env` ถ้าเครื่องดับระหว่างกู้ ให้ลบโฟลเดอร์ `shiproom-backup-*` ในโฟลเดอร์ชั่วคราวของเครื่องด้วย เพราะมีข้อมูลที่ถอดรหัสแล้ว
+7. ลบ `RESTORE_DATABASE_URL` จาก `.env` ถ้าเครื่องดับหรือโปรแกรมถูกบังคับปิดระหว่างกู้ ให้ลบโฟลเดอร์ `shiproom-backup-*` ในโฟลเดอร์ชั่วคราวของเครื่องด้วย เพราะมีข้อมูลที่ถอดรหัสแล้ว
 
 ### ซ้อมกู้
 
@@ -108,6 +108,9 @@ COMMIT;
 
 ## รหัสของงานสำรองหลุด
 
-- **ฐานข้อมูล:** รัน `ALTER ROLE shiproom_backup PASSWORD '...'` ใน SQL Editor ของ Neon แล้วแก้ `BACKUP_DATABASE_URL`
+- **ฐานข้อมูล:** ทำใน SQL Editor ของ Neon ตามลำดับ
+  1. รัน `ALTER ROLE shiproom_backup NOLOGIN;` เพื่อไม่ให้ต่อใหม่ได้
+  2. ตัดคนที่ต่อค้างอยู่ โดย restart compute ในหน้า Neon เพราะการเปลี่ยนรหัสไม่ตัดการเชื่อมต่อเดิม
+  3. รัน `ALTER ROLE shiproom_backup LOGIN PASSWORD '...';` ด้วยรหัสสุ่มใหม่อย่างน้อย 32 ตัว แล้วแก้ `BACKUP_DATABASE_URL`
 - **R2:** ลบ token เดิมในหน้า R2 สร้างใหม่ แล้วแก้ค่าใน environment `backup` ไฟล์ที่ไม่มีรอบใน Actions ตรงกันคือไฟล์แปลกปลอม ห้ามกู้
 - **กุญแจถอดรหัส:** สร้างคู่ใหม่แล้วแก้ `BACKUP_AGE_RECIPIENT` คนที่ได้กุญแจเก่าและไฟล์เก่าอ่านข้อมูลได้ จึงต้องเปลี่ยนรหัสของ R2 ด้วย และเก็บกุญแจเก่าไว้อีก 32 วัน

@@ -27,17 +27,18 @@ def is_secret_file(path):
 
 def workflow_problems(path):
     """งานสำรองถือรหัสที่อ่านได้ทุกองค์กร จึงห้าม workflow อื่นหรือตัวกระตุ้นอื่นเข้าถึง"""
-    text = re.sub(r"(^|\s)#.*", "", path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8")
+    text = re.sub(r"(^|\s)#.*", "", raw)
     # สองตัวนี้รันในบริบทของกิ่งหลัก แต่คนนอกเป็นคนเริ่มได้
     for trigger in ("pull_request_target", "workflow_run"):
-        if trigger in text:
+        if trigger in raw:
             yield f"{path}: ห้ามใช้ {trigger}"
     if path.name != BACKUP_WORKFLOW:
-        if re.search(r"\benvironment\b", text):
+        if re.search(r"\benvironment\b", raw):
             yield f"{path}: ใช้ environment ได้เฉพาะใน {BACKUP_WORKFLOW}"
         return
     block = re.search(r"^on:\n((?:[ \t]+.*\n|\n)+)", text, re.M)
-    triggers = set(re.findall(r"^  (\S+?):", block[1], re.M)) if block else set()
+    triggers = {line.split(":")[0].strip() for line in re.findall(r"^ {1,2}\S.*", block[1], re.M)} if block else set()
     if triggers != BACKUP_TRIGGERS:
         yield f"{path}: ตัวกระตุ้นต้องมีแค่ {' และ '.join(sorted(BACKUP_TRIGGERS))}"
     for word, pattern in {"services": r"\bservices\b", "cache": r"(?<!-)\bcache\b", "artifact": "artifact"}.items():

@@ -17,7 +17,7 @@ import {
 import { restoreBackup } from "../../src/backup/restore-backup.ts";
 import { restoreDump } from "../../src/backup/restore-dump.ts";
 import { withScratchDatabase } from "../../src/backup/scratch-database.ts";
-import { sha256 } from "../../src/backup/tools.ts";
+import { runPostgresTool, sha256 } from "../../src/backup/tools.ts";
 import { assertSafeRole } from "../../src/db/assert-safe-role.ts";
 import { joinOrg, newInvite, newOrgId, signIn } from "../support/accounts.ts";
 import {
@@ -26,6 +26,7 @@ import {
   newWorkDir,
   prepareBackupSource,
   startCli,
+  startSelfSignedPostgres,
 } from "../support/backup.ts";
 import { startFakeStorage } from "../support/fake-storage.ts";
 
@@ -169,6 +170,19 @@ test("AC-3 AC-5 ลองกู้ไม่ได้แล้วไม่ส่�
   }
 }, 90_000);
 
+test("AC-3 AC-10 ไม่สำรองฐานข้อมูลที่ไม่มีประวัติ migration หรือใหม่กว่าเครื่องมือ", async () => {
+  const database = parseDatabaseUrl("ต้นทาง", source.backupUrl);
+  await expect(dumpDatabase(database, await newDir("old"), 1)).rejects.toThrow("ใหม่กว่าเครื่องมือ");
+
+  await owner.query("CREATE TABLE saved AS TABLE schema_migrations; DELETE FROM schema_migrations");
+  try {
+    const dump = dumpDatabase(database, await newDir("empty"));
+    await expect(dump).rejects.toThrow("ไม่พบประวัติ migration");
+  } finally {
+    await owner.query("INSERT INTO schema_migrations TABLE saved; DROP TABLE saved");
+  }
+});
+
 test("AC-5 ฐานข้อมูลชั่วคราวไม่เก็บ log", async () => {
   await withScratchDatabase(async ({ client }) => {
     const ids = execFileSync("docker", ["ps", "-q", "--filter", `publish=${client.port}`]);
@@ -256,6 +270,17 @@ test("AC-13 สร้างบัญชีสำรองด้วยรหั�
     "SELECT 1 FROM pg_roles WHERE rolname = 'shiproom_test_sample'",
   );
   expect(rowCount).toBe(0);
+
+  // บัญชีชื่อเดียวกันที่ได้สิทธิ์จาก role อื่น แบบที่สร้างจากหน้าเว็บของ Neon
+  await source.admin.query(
+    "CREATE ROLE shiproom_test_sample LOGIN BYPASSRLS IN ROLE pg_write_all_data",
+  );
+  try {
+    await expect(source.admin.query(sql)).rejects.toThrow("สิทธิ์ไม่ถูกต้อง");
+    await source.admin.query("ROLLBACK");
+  } finally {
+    await source.admin.query("DROP ROLE shiproom_test_sample");
+  }
 });
 
 test("AC-15 ตารางที่เก็บ token ต้องระบุว่าหลังกู้ใช้ไม่ได้อย่างไร", async () => {
@@ -356,11 +381,6 @@ test("AC-4 AC-13 หยุดก่อนแตะปลายทางเมื
     await writeFile(broken, (await readFile(good.file)).subarray(0, -100));
     await refuse({ file: broken, expectedSha256: await sha256(broken) }).toThrow("ถอดรหัสไม่สำเร็จ");
 
-    // ที่อยู่นี้ไม่ใช่ localhost จึงต้องเข้ารหัส แต่ฐานข้อมูลชั่วคราวไม่รองรับ
-    const remote = parseDatabaseUrl("x", urlOf(target).replace("127.0.0.1", "[::ffff:127.0.0.1]"));
-    expect(remote.isLocal).toBe(false);
-    await refuse({ target: remote }).toThrow("ตรวจรหัสของปลายทางไม่สำเร็จ");
-
     await withClient(target.client, async (client) => {
       await client.query("ALTER ROLE shiproom_migrate PASSWORD 'CHANGE_ME_MIGRATE'");
       const sample = { ...target, client: { ...target.client, password: "CHANGE_ME_MIGRATE" } };
@@ -374,6 +394,26 @@ test("AC-4 AC-13 หยุดก่อนแตะปลายทางเมื
     });
   });
 }, 60_000);
+
+test("AC-13 นอกเครื่องต้องตรวจใบรับรองเสมอ แม้ที่อยู่บอกว่าไม่ต้อง", async () => {
+  const fake = await startSelfSignedPostgres(await newDir("tls"));
+  try {
+    const url = `postgres://u:p@127.0.0.2:${fake.port}/d?sslmode=disable`;
+    const remote = parseDatabaseUrl("ปลายทาง", url);
+    await expect(withClient(remote.client, async () => {})).rejects.toMatchObject({
+      code: "DEPTH_ZERO_SELF_SIGNED_CERT",
+    });
+    const dir = await newDir("libpq");
+    const toolEnv = await remote.toolEnv(dir);
+    expect(toolEnv.PGSSLMODE).toBe("verify-full");
+    await expect(runPostgresTool("pg_dump", [], { dir, env: toolEnv })).rejects.toThrow();
+    // ทั้งสองตัวไปถึงขั้น TLS แต่ไม่ส่งชื่อหรือรหัสให้
+    expect(fake.handshakes).toBeGreaterThanOrEqual(2);
+    expect(fake.received).toBe(0);
+  } finally {
+    fake.close();
+  }
+}, 30_000);
 
 test("AC-14 ไม่เหลือไฟล์ที่ถอดรหัสแล้ว ทั้งตอนล้มเหลวและถูกสั่งหยุด", async () => {
   const temp = await newDir("temp");
@@ -389,17 +429,23 @@ test("AC-14 ไม่เหลือไฟล์ที่ถอดรหัส�
   expect((await failed.done).output).toContain("ปลายทางมีข้อมูลอยู่แล้ว");
   expect(await readdir(temp)).toEqual([]);
 
-  const stopped = startCli("restore-cli.ts", args, {
-    TMPDIR: temp,
-    RESTORE_DATABASE_URL: source.migrateUrl,
-  });
-  let seen: string[] = [];
-  while (!seen.includes("database.dump") && stopped.child.exitCode === null) {
-    const [folder] = await readdir(temp);
-    seen = folder ? await readdir(join(temp, folder)).catch(() => []) : [];
-    await sleep(2);
+  for (const [signal, expectedCode] of [
+    ["SIGHUP", 129],
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ] as const) {
+    const stopped = startCli("restore-cli.ts", args, {
+      TMPDIR: temp,
+      RESTORE_DATABASE_URL: source.migrateUrl,
+    });
+    let seen: string[] = [];
+    while (!seen.includes("database.dump") && stopped.child.exitCode === null) {
+      const [folder] = await readdir(temp);
+      seen = folder ? await readdir(join(temp, folder)).catch(() => []) : [];
+      await sleep(2);
+    }
+    stopped.child.kill(signal);
+    expect((await stopped.done).code, signal).toBe(expectedCode);
+    expect(await readdir(temp), signal).toEqual([]);
   }
-  stopped.child.kill("SIGTERM");
-  expect((await stopped.done).code).toBe(143);
-  expect(await readdir(temp)).toEqual([]);
 }, 60_000);

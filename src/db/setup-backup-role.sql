@@ -9,7 +9,20 @@ DO $$
 DECLARE
   v_password text := 'CHANGE_ME_BACKUP';
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'shiproom_backup') THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'shiproom_backup') THEN
+    -- บัญชีที่สร้างจากหน้าเว็บของ Neon แก้ข้อมูลได้ จึงใช้แทนกันไม่ได้
+    IF EXISTS (
+      SELECT 1 FROM pg_roles r
+      WHERE r.rolname = 'shiproom_backup' AND (
+        r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR NOT r.rolbypassrls
+        OR EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid)
+      )
+    ) THEN
+      RAISE EXCEPTION 'มีบัญชี shiproom_backup ที่สิทธิ์ไม่ถูกต้องอยู่แล้ว ให้ลบก่อนรัน';
+    END IF;
+    RAISE NOTICE 'มีบัญชี shiproom_backup อยู่แล้ว รหัสผ่านไม่ถูกเปลี่ยน';
+    RETURN;
+  END IF;
   IF v_password LIKE 'CHANGE%' OR length(v_password) < 32 THEN
     RAISE EXCEPTION 'เปลี่ยนรหัสตัวอย่างเป็นรหัสสุ่มอย่างน้อย 32 ตัวก่อนรัน';
   END IF;

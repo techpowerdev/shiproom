@@ -58,15 +58,19 @@ export function readBackupConfig(env: NodeJS.ProcessEnv): BackupConfig {
 }
 
 /** สำรองและนับแถวจาก snapshot เดียวกัน จึงเทียบกันได้แม้มีคนใช้ระบบอยู่ */
-export async function dumpDatabase(source: Database, dir: string): Promise<RowCounts> {
+export async function dumpDatabase(
+  source: Database,
+  dir: string,
+  toolMajor = POSTGRES_MAJOR,
+): Promise<RowCounts> {
   return withClient(source.client, async (client) => {
     const { rows: about } = await client.query<{ major: number; reads_all: boolean }>(
       `SELECT current_setting('server_version_num')::int / 10000 AS major,
          rolsuper OR rolbypassrls AS reads_all
        FROM pg_roles WHERE rolname = current_user`,
     );
-    if ((about[0]?.major ?? 0) > POSTGRES_MAJOR) {
-      throw new SafeError(`ฐานข้อมูลใหม่กว่าเครื่องมือสำรองรุ่น ${POSTGRES_MAJOR} ให้อัปเดต POSTGRES_IMAGE`);
+    if ((about[0]?.major ?? 0) > toolMajor) {
+      throw new SafeError(`ฐานข้อมูลใหม่กว่าเครื่องมือสำรองรุ่น ${toolMajor} ให้อัปเดต POSTGRES_IMAGE`);
     }
     if (!about[0]?.reads_all) throw new SafeError("บัญชีสำรองอ่านไม่ครบทุกองค์กร ต้องมี BYPASSRLS");
 

@@ -17,7 +17,7 @@
 
 ทำโดยเจ้าของโปรเจกต์ เพราะต้องใช้บัญชีและรหัสผ่าน ห้ามส่งรหัสหรือ connection string ในแชต
 
-1. **Neon:** สร้างโปรเจกต์ใหม่ region Singapore แล้วเปิด SQL Editor
+1. **Neon:** สร้างโปรเจกต์ใหม่ region Singapore เลือก Postgres 17 แล้วเปิด SQL Editor
 2. คัดลอก [`setup-roles.sql`](../../src/db/setup-roles.sql) ไปวาง เปลี่ยน `CHANGE_ME_MIGRATE` และ `CHANGE_ME_APP` เป็นรหัสสุ่มคนละชุด ยาวอย่างน้อย 32 ตัว ใช้แค่ตัวอักษรอังกฤษกับตัวเลข เพราะอักขระพิเศษทำให้ที่อยู่ในข้อ 3 อ่านผิด แล้วกด Run
 3. เตรียมที่อยู่ฐานข้อมูลสำหรับบัญชี `shiproom_migrate`
    - กดปุ่ม **Connect** ในหน้าโปรเจกต์ของ Neon แล้วปิด **Connection pooling** ที่อยู่ที่ได้ต้องไม่มีคำว่า `-pooler`
@@ -55,7 +55,7 @@
 **หลังรวมแล้ว**
 
 2. **กุญแจ:** ติดตั้ง [`age`](https://github.com/FiloSottile/age#installation) ในเครื่องของคุณ แล้วรัน `age-keygen -o shiproom-backup.key` เก็บไฟล์นี้สองที่ เช่น ที่เก็บรหัสผ่านและสื่อที่แยกจากเครื่อง ถ้าหาย สำเนาทั้งหมดเปิดไม่ได้ ห้ามส่งในแชตหรือใส่ใน GitHub ส่วนบรรทัด `Public key: age1...` ใช้ในข้อ 5
-3. **Neon:** เปิด SQL Editor ของฐานข้อมูลที่ใช้อยู่ คัดลอก [`setup-backup-role.sql`](../../src/db/setup-backup-role.sql) ไปวาง เปลี่ยน `CHANGE_ME_BACKUP` ในบรรทัด `v_password` เป็นรหัสสุ่มอย่างน้อย 32 ตัว ใช้แค่ตัวอักษรอังกฤษกับตัวเลข แล้วกด Run
+3. **Neon:** เปิด SQL Editor ของฐานข้อมูลที่ใช้อยู่ รัน `SHOW server_version;` ถ้าได้รุ่นใหม่กว่า 17 ให้หยุดและอัปเดตเครื่องมือก่อน ตาม [RUNBOOK](RUNBOOK.md#งานสำรองล้มเหลว) แล้วคัดลอก [`setup-backup-role.sql`](../../src/db/setup-backup-role.sql) ไปวาง เปลี่ยน `CHANGE_ME_BACKUP` ในบรรทัด `v_password` เป็นรหัสสุ่มอย่างน้อย 32 ตัว ใช้แค่ตัวอักษรอังกฤษกับตัวเลข แล้วกด Run
 4. **Cloudflare R2:** เปิดยืนยันตัวตนสองชั้นให้บัญชีก่อน แล้วสมัคร R2
    - สร้าง bucket ใหม่ที่ใช้กับงานนี้อย่างเดียว เลือก Location เป็น Asia-Pacific และไม่เปิด public access
    - ใน Settings ของ bucket เพิ่ม **Bucket lock rule** 30 วัน และ **Object lifecycle rule** ให้ลบเมื่อครบ 31 วัน ทั้งสองข้อไม่ใส่ prefix
@@ -71,6 +71,8 @@
    | Secret | `BACKUP_S3_SECRET_ACCESS_KEY` | จากข้อ 4 |
    | Variable | `BACKUP_S3_BUCKET` | ชื่อ bucket |
    | Variable | `BACKUP_AGE_RECIPIENT` | กุญแจสาธารณะ `age1...` จากข้อ 2 |
+
+   ช่อง Variable แสดงใน log สาธารณะ ห้ามใส่ค่าที่ขึ้นต้นด้วย `AGE-SECRET-KEY-` ถ้าใส่ผิดไปแล้ว ให้ถือว่ากุญแจหลุด ลบ log ของรอบนั้นและสร้างกุญแจคู่ใหม่ทันที
 6. เปิด [Actions > backup](https://github.com/techpowerdev/shiproom/actions/workflows/backup.yml) กด Run workflow บน `develop` ต้องเป็นสีเขียวและมีไฟล์ใหม่ใน bucket
 7. ซ้อมกู้ตาม [RUNBOOK](RUNBOOK.md#ซ้อมกู้)
 
