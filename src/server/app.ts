@@ -2,27 +2,36 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
+import type pg from "pg";
+import { createApi } from "./api.ts";
+import { clientIp } from "./client-ip.ts";
+import type { Config } from "./config.ts";
+import { ApiError, errorResponse } from "./errors.ts";
+import { rejectCrossSite, securityHeaders } from "./request-guards.ts";
+import type { AppEnv } from "./types.ts";
 
-type ErrorCode = "NOT_FOUND" | "INTERNAL";
-type Env = { Variables: { requestId: string } };
+export type AppDependencies = { config: Config; pool: pg.Pool; webRoot: string };
 
-function errorBody(c: Context<Env>, code: ErrorCode, message: string) {
-  return { error: { code, message, request_id: c.get("requestId") } };
-}
-
-export function createApp(webRoot: string) {
-  const app = new Hono<Env>();
+export function createApp({ config, pool, webRoot }: AppDependencies) {
+  const app = new Hono<AppEnv>();
 
   app.use(async (c, next) => {
     c.set("requestId", randomUUID());
     await next();
   });
+  app.use(securityHeaders);
 
   // ห้ามแตะฐานข้อมูลที่นี่ ไม่อย่างนั้นการตรวจสุขภาพจะปลุกฐานข้อมูลตลอด (ADR-0004)
   app.get("/healthz", (c) => c.json({ status: "ok" }));
 
-  app.all("/api/*", (c) => c.json(errorBody(c, "NOT_FOUND", "ไม่พบสิ่งที่ขอ"), 404));
+  app.use(rejectCrossSite(config.appUrl));
+  app.use("/api/*", async (c, next) => {
+    c.set("clientIp", clientIp(c, config.clientIpHeader));
+    await next();
+  });
+  app.route("/api/v1", createApi({ config, pool }));
+  app.all("/api/*", (c) => errorResponse(c, "NOT_FOUND", "ไม่พบสิ่งที่ขอ"));
 
   app.use(
     "/assets/*",
@@ -42,10 +51,11 @@ export function createApp(webRoot: string) {
   });
 
   app.onError((error, c) => {
+    if (error instanceof ApiError) return errorResponse(c, error.code, error.message);
     console.error(
       JSON.stringify({ level: "error", request_id: c.get("requestId"), error: error.stack }),
     );
-    return c.json(errorBody(c, "INTERNAL", "ระบบผิดพลาด ลองใหม่อีกครั้ง"), 500);
+    return errorResponse(c, "INTERNAL", "ระบบผิดพลาด ลองใหม่อีกครั้ง");
   });
 
   return app;

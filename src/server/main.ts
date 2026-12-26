@@ -8,7 +8,8 @@ import { readConfig } from "./config.ts";
 const config = readConfig(process.env);
 const pool = createPool(config.databaseUrl);
 await assertSafeRole(pool);
-const app = createApp(fileURLToPath(new URL("../../dist/web", import.meta.url)));
+const webRoot = fileURLToPath(new URL("../../dist/web", import.meta.url));
+const app = createApp({ config, pool, webRoot });
 
 const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
   console.log(JSON.stringify({ level: "info", event: "started", app_env: config.appEnv, port }));

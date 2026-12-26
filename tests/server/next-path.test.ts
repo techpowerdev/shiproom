@@ -1,0 +1,38 @@
+import { expect, test } from "vitest";
+import { safeNextPath } from "../../src/server/auth/next-path.ts";
+
+const appUrl = new URL("https://shiproom.example");
+
+test.each([
+  ["/o/abc?tab=1#card", "/o/abc?tab=1#card"],
+  ["/o/../x", "/x"],
+  ["/apiary", "/apiary"],
+  ["/งาน", "/%E0%B8%87%E0%B8%B2%E0%B8%99"],
+])("%j ไปที่ %j", (raw, expected) => {
+  expect(safeNextPath(raw, appUrl)).toBe(expected);
+  expect(safeNextPath(expected, appUrl)).toBe(expected);
+});
+
+test.each([
+  undefined,
+  "",
+  "o/abc",
+  "https://evil.example",
+  "https://shiproom.example/o",
+  "javascript:alert(1)",
+  "//evil.example",
+  "/\\evil.example",
+  "/\t/evil.example",
+  "/a\r\nSet-Cookie: x=1",
+  "/.//evil.example",
+  "/a/..//evil.example",
+  "/api/v1/auth/google",
+  "/API/v1/me",
+  "/x/../api/v1/me",
+  "/%61pi/v1/me",
+  "/%",
+  `/${"a".repeat(2000)}`,
+  `/${"ก".repeat(300)}`,
+])("%j กลายเป็นหน้าแรก", (raw) => {
+  expect(safeNextPath(raw, appUrl)).toBe("/");
+});

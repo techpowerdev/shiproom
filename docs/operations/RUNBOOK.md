@@ -1,6 +1,6 @@
 # Runbook
 
-> **ยังไม่เขียน:** เป็นโครงจากต้นแบบ จะเติมในช่วง M4 ก่อนเปิดใช้จริง
+> **เขียนแล้วเฉพาะการยกเลิก session** ส่วนอื่นเป็นโครงจากต้นแบบ จะเติมในช่วง M4 ก่อนเปิดใช้จริง
 
 ## ติดต่อใครและดูที่ไหน
 
@@ -24,6 +24,27 @@
 - **ตรวจ:** `[COMMAND]`
 - **สาเหตุที่เป็นไปได้:** [...]
 - **แก้:** [...]
+
+## ยกเลิกทุก session ของผู้ใช้
+
+ใช้เมื่อเครื่องหายหรือสงสัยว่าคุกกี้รั่ว คนนั้นต้องล็อกอินใหม่ทุกเครื่อง ข้อมูลอื่นไม่เปลี่ยน
+
+เปิด SQL Editor ของ Neon ตรวจว่าเลือกฐานข้อมูลถูกตัว เปลี่ยนอีเมล แล้วรันทั้งชุด
+
+```sql
+BEGIN;
+GRANT shiproom_migrate TO CURRENT_USER;
+SET LOCAL ROLE shiproom_migrate;
+DELETE FROM public.sessions
+WHERE user_id IN (SELECT id FROM public.users WHERE lower(email) = lower('someone@example.com'));
+RESET ROLE;
+REVOKE shiproom_migrate FROM CURRENT_USER;
+COMMIT;
+```
+
+ผลของ `DELETE` คือจำนวน session ที่ยกเลิก ถ้าได้ 0 แปลว่าอีเมลไม่ตรงหรือไม่มี session เหลือ ถ้าต้องยกเลิกของทุกคน ให้ตัดบรรทัด `WHERE` ออก
+
+ถ้าสงสัยว่าบัญชี Google ถูกยึด การยกเลิก session ไม่พอ เพราะคนที่ยึดล็อกอินใหม่ได้ ต้องกู้บัญชี Google ก่อน
 
 ## กู้ข้อมูล
 

@@ -22,3 +22,12 @@ services:
         sync: false
       - key: MIGRATION_DATABASE_URL
         sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: ALLOWED_OWNER_EMAILS
+        sync: false
+      # proxy หน้า Render เขียน header นี้เอง และปฏิเสธคำขอที่ผู้เรียกใส่มา
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
