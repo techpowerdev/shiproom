@@ -114,6 +114,8 @@ test("คนที่ถือการ์ด 5,000 ใบถูกเอาอ�
      SELECT $1, $2, n, 'build', 'x', n, n::text, sha256('x'), $3 FROM generate_series(1, 5000) n`,
     [orgId, projectId, member.id],
   );
+  // ระบบจริงเก็บสถิติเองหลังข้อมูลเพิ่ม ถ้าไม่มีสถิติ การตรวจ foreign key ของประวัติไล่ทุกการ์ดซ้ำทุกใบ
+  await db.query("ANALYZE cards");
   expect((await remove()).status).toBe(204);
   expect(await assignedCards()).toBe(0);
   expect(await removalEvents()).toHaveLength(5000);
