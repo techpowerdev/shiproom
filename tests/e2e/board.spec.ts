@@ -29,6 +29,8 @@ async function addCard(page: Page, title: string): Promise<void> {
   await titleField(page).fill(title);
   await page.getByRole("dialog").getByRole("button", { name: "เพิ่มการ์ด" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
+  // กล่องปิดก่อนบอร์ดอ่านใหม่เสร็จ รอให้การ์ดขึ้นก่อน ขั้นถัดไปจึงไม่แทรกการอ่านนั้น
+  await expect(column(page, "รอทำ").getByText(title, { exact: true })).toBeVisible();
 }
 
 /** สมาชิกอีกคนในเบราว์เซอร์อีกเครื่อง ที่เข้าร่วมองค์กรของหน้านี้แล้ว */
