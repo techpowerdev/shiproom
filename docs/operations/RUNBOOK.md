@@ -56,7 +56,7 @@ REVOKE shiproom_migrate FROM CURRENT_USER;
 COMMIT;
 ```
 
-Token ของ agent ไม่ได้ผูกกับ session ถ้าคนนั้นเป็นเจ้าขององค์กร คนที่ได้คุกกี้ไปอาจออก token ไว้แล้ว **หลังลบ session แล้ว** ให้ล้าง token ขององค์กรที่คนนั้นเป็นเจ้าของด้วยชุดนี้ แล้วให้เจ้าของออก token ใหม่ให้ agent ทุกตัว
+Token ของ agent และคำเชิญไม่ได้ผูกกับ session ถ้าคนนั้นเป็นเจ้าขององค์กร **หลังชุดลบ session รันสำเร็จแล้ว** ให้ล้างทั้งสองอย่างขององค์กรที่คนนั้นเป็นเจ้าของด้วยชุดนี้
 
 ```sql
 BEGIN;
@@ -67,12 +67,19 @@ WHERE org_id IN (
   SELECT m.org_id FROM public.memberships m JOIN public.users u ON u.id = m.user_id
   WHERE m.role = 'owner' AND lower(u.email) = lower('someone@example.com')
 );
+DELETE FROM public.invites
+WHERE org_id IN (
+  SELECT m.org_id FROM public.memberships m JOIN public.users u ON u.id = m.user_id
+  WHERE m.role = 'owner' AND lower(u.email) = lower('someone@example.com')
+);
 RESET ROLE;
 REVOKE shiproom_migrate FROM CURRENT_USER;
 COMMIT;
 ```
 
-ถ้ายกเลิก session ของทุกคน ให้ล้าง token ทั้งหมดด้วยชุดใน[ย้อนเวลาใน Neon](#ย้อนเวลาใน-neon) แทน ซึ่งล้างคำเชิญที่ค้างอยู่ด้วย
+ถ้ายกเลิก session ของทุกคน ให้รันชุดลบ session ข้างบนให้สำเร็จก่อน แล้วจึงรันชุดใน[ย้อนเวลาใน Neon](#ย้อนเวลาใน-neon) ซึ่งล้างของทุกองค์กร
+
+จากนั้นให้เจ้าของล็อกอินใหม่ ตรวจรายชื่อสมาชิกและ agent เอาคนหรือ agent ที่ไม่รู้จักออก แล้วออก token ใหม่ให้ agent ที่เหลือ
 
 ถ้าสงสัยว่าบัญชี Google ถูกยึด การยกเลิก session ไม่พอ เพราะคนที่ยึดล็อกอินใหม่ได้ ต้องกู้บัญชี Google ก่อน
 
@@ -101,6 +108,8 @@ COMMIT;
    REVOKE shiproom_migrate FROM CURRENT_USER;
    COMMIT;
    ```
+
+   ถ้าขึ้นว่าไม่มีตาราง `agent_tokens` แปลว่าย้อนไปก่อนมีตารางนี้ และยังไม่มีอะไรถูกล้าง ให้รัน `ROLLBACK;` ตัดบรรทัดนั้นออก แล้วรันใหม่ทั้งชุด ห้ามเปิดเว็บจนกว่าจะรันสำเร็จ
 
 4. ตรวจรายชื่อสมาชิกและ agent แล้วลบซ้ำคนหรือ agent ที่เอาออกไปหลังเวลานั้น โดยเปิดเว็บใน Render อีกครั้ง (Resume) แล้วทำในหน้าเว็บทันที
 5. ทุกคนต้องล็อกอินใหม่ คำเชิญที่ค้างอยู่ต้องส่งใหม่ และ agent ทุกตัวต้องออก token ใหม่แล้วต่อใหม่

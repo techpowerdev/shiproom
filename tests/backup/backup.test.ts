@@ -421,7 +421,12 @@ test("agent-mcp/001 AC-13 คำสั่งล้างใน RUNBOOK ทำใ
   // เป็นแค่สมาชิกขององค์กรแรก token ขององค์กรนั้นจึงต้องไม่โดน
   await joinOrg(app, user, orgId, other);
   const kept = await newAgent(app, user, orgId, projectId, "อีกตัว");
+  await newInvite(app, other, otherOrg, "waiting-for-other@example.com");
+  await newInvite(app, user, orgId, "still-waiting@example.com");
   await source.admin.query(ofOwner.replaceAll("someone@example.com", email));
+  const invites = "SELECT 1 FROM invites WHERE org_id = $1";
+  expect((await owner.query(invites, [otherOrg])).rowCount).toBe(0);
+  expect((await owner.query(invites, [orgId])).rowCount).toBeGreaterThan(0);
   expect(await connect(others.token)).toBe(401);
   expect(await connect(kept.token)).toBe(200);
 

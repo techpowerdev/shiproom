@@ -167,7 +167,10 @@ test("ไม่เปิดการเชื่อมต่อค้าง (AC-
 test("หลายคำสั่งในคำขอเดียว JSON เสีย และเนื้อหาใหญ่เกินได้ 400 (AC-11)", async () => {
   expect((await call(agent.token, { body: [DISCOVER, DISCOVER] })).status).toBe(400);
   expect((await call(agent.token, { body: [] })).status).toBe(400);
-  expect((await call(agent.token, { body: "x".repeat(65 * 1024) })).status).toBe(400);
+  const large = { ...DISCOVER, padding: "x".repeat(65 * 1024) };
+  const tooLarge = await call(agent.token, { body: large });
+  expect(tooLarge.status).toBe(400);
+  expect(await tooLarge.text()).toContain("ใหญ่เกินไป");
   const broken = await client.request("/mcp", {
     method: "POST",
     headers: mcpHeaders(agent.token),
