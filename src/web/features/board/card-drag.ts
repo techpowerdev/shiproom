@@ -9,14 +9,16 @@ import {
 } from "react";
 import type { CardStatus } from "../../../domain/cards.ts";
 import type { Card } from "./api.ts";
-
-/** before คือการ์ดที่จะอยู่ถัดไป null คือท้ายช่อง ช่องเสร็จเรียงตามเวลาจึงไม่มี */
-export type DropTarget = { status: CardStatus; before?: number | null };
+import { type DropTarget, isSamePlace } from "./card-order.ts";
 
 const HOLD_MS = 350;
 /** ขยับเกินนี้ก่อนครบเวลาแตะค้าง ถือว่าตั้งใจเลื่อนหน้าจอ */
 const MOVE_PX = 6;
-const EDGE_PX = 48;
+const EDGE_PX = 32;
+/** ต้องลากไปทางขอบเกินนี้ก่อนจอจึงเลื่อน แค่จับการ์ดที่อยู่ใกล้ขอบไม่นับ */
+const TOWARD_EDGE_PX = 16;
+/** บางเครื่องส่ง click ตามหลังการแตะช้ากว่าปล่อยนิ้ว */
+const TOUCH_CLICK_MS = 300;
 const SCROLL_PX_PER_FRAME = 8;
 
 type Point = { x: number; y: number };
@@ -27,25 +29,6 @@ type CardDragOptions = {
   isEnabled: boolean;
   onDrop: (card: Card, target: DropTarget) => void;
 };
-
-/** ลำดับใหม่เมื่อวางการ์ด ใช้แสดงผลก่อนเซิร์ฟเวอร์ตอบ */
-export function placeCard(cards: Card[], card: Card, { status, before }: DropTarget): Card[] {
-  const others = cards.filter(({ number }) => number !== card.number);
-  const moved = { ...card, status };
-  // ใบที่เพิ่งเสร็จอยู่บนสุดของช่องเสร็จ
-  if (status === "done") return [moved, ...others];
-  const index = others.findIndex(({ number }) => number === before);
-  return index === -1 ? [...others, moved] : others.toSpliced(index, 0, moved);
-}
-
-/** อยู่ตรงนั้นอยู่แล้ว จึงไม่ต้องสั่ง */
-export function isSamePlace(cards: Card[], card: Card, target: DropTarget): boolean {
-  if (card.status !== target.status) return false;
-  if (card.status === "done") return true;
-  const column = cards.filter(({ status }) => status === card.status);
-  const next = column[column.findIndex(({ number }) => number === card.number) + 1];
-  return (next?.number ?? null) === target.before;
-}
 
 /**
  * ลากการ์ดด้วยเมาส์หรือปากกาได้ทันที ส่วนนิ้วต้องแตะค้างก่อน เพื่อให้ยังปัดเลื่อนจอได้
@@ -60,8 +43,19 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
   latest.current = { cards, onDrop };
   const stopPress = useRef(() => {});
   const isClickBlocked = useRef(false);
+  const isLifted = useRef(false);
 
   useEffect(() => () => stopPress.current(), []);
+
+  useEffect(() => {
+    // Safari ไม่สนใจตัวรับที่เพิ่มหลังเริ่มแตะ จึงต้องมีไว้ตั้งแต่แรก จอจะได้ไม่เลื่อนระหว่างลาก
+    const element = container.current;
+    const keepStill = (event: TouchEvent) => {
+      if (isLifted.current) event.preventDefault();
+    };
+    element?.addEventListener("touchmove", keepStill, { passive: false });
+    return () => element?.removeEventListener("touchmove", keepStill);
+  }, [container]);
 
   const placeGhost = useCallback((element: HTMLDivElement | null) => {
     ghostElement.current = element;
@@ -74,7 +68,7 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
     const item = (event.target as Element).closest<HTMLElement>("[data-card]");
     const card = cards.find(({ number }) => String(number) === item?.dataset.card);
     // เริ่มลากได้ทีละนิ้ว และเฉพาะปุ่มหลัก
-    if (!card || !isEnabled || !event.isPrimary || event.button !== 0) return;
+    if (!card || !isEnabled || !event.isPrimary || event.button !== 0 || event.ctrlKey) return;
     stopPress.current();
 
     const { pointerId, pointerType } = event;
@@ -93,14 +87,15 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
     };
     const scrollAtEdge = () => {
       const { x, y } = point.current;
-      const left = edgeSpeed(x, window.innerWidth);
-      const top = edgeSpeed(y, window.innerHeight);
+      const left = edgeSpeed(x, start.x, window.innerWidth);
+      const top = edgeSpeed(y, start.y, window.innerHeight);
       if (left) container.current?.scrollBy({ left, behavior: "instant" });
       if (top) window.scrollBy({ top, behavior: "instant" });
       if (left || top) show();
       frame = requestAnimationFrame(scrollAtEdge);
     };
     const lift = () => {
+      isLifted.current = true;
       current = { card, target: undefined };
       setDrag(current);
       show();
@@ -110,6 +105,8 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
 
     const move = (moved: globalThis.PointerEvent) => {
       if (moved.pointerId !== pointerId) return;
+      // เมนูของเบราว์เซอร์อาจกลืนการปล่อยเมาส์ไป
+      if (pointerType === "mouse" && moved.buttons === 0) return stop();
       point.current = { x: moved.clientX, y: moved.clientY };
       if (current) return show();
       if (Math.hypot(moved.clientX - start.x, moved.clientY - start.y) < MOVE_PX) return;
@@ -121,10 +118,10 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
       const target = current?.target;
       if (current) {
         isClickBlocked.current = true;
-        setTimeout(allowClick);
+        setTimeout(allowClick, pointerType === "touch" ? TOUCH_CLICK_MS : 0);
       }
       stop();
-      if (target && !isSamePlace(latest.current.cards, card, target)) {
+      if (target && !isSamePlace(latest.current.cards, card.number, target)) {
         latest.current.onDrop(card, target);
       }
     };
@@ -137,24 +134,22 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
       document.addEventListener("pointerup", () => setTimeout(allowClick), { once: true });
       stop();
     };
-    // ระหว่างลากด้วยนิ้ว จอต้องไม่เลื่อนตาม และเมนูของลิงก์ต้องไม่ขึ้น
-    const keepStill = (touched: Event) => {
-      if (current || touched.type === "contextmenu") touched.preventDefault();
-    };
+    // แตะค้างที่ลิงก์แล้วเบราว์เซอร์เปิดเมนูของลิงก์ ซึ่งขัดการลาก
+    const blockMenu = (opened: Event) => opened.preventDefault();
     const allowClick = () => {
       isClickBlocked.current = false;
     };
     const stop = () => {
       clearTimeout(hold);
       cancelAnimationFrame(frame);
+      isLifted.current = false;
       current = undefined;
       setDrag(undefined);
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", release);
       document.removeEventListener("pointercancel", cancel);
       document.removeEventListener("keydown", cancelByKey);
-      document.removeEventListener("touchmove", keepStill);
-      document.removeEventListener("contextmenu", keepStill);
+      document.removeEventListener("contextmenu", blockMenu);
       stopPress.current = () => {};
     };
 
@@ -164,10 +159,7 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
     document.addEventListener("pointerup", release);
     document.addEventListener("pointercancel", cancel);
     document.addEventListener("keydown", cancelByKey);
-    if (pointerType === "touch") {
-      document.addEventListener("touchmove", keepStill, { passive: false });
-      document.addEventListener("contextmenu", keepStill);
-    }
+    if (pointerType === "touch") document.addEventListener("contextmenu", blockMenu);
   };
 
   return {
@@ -184,9 +176,10 @@ export function useCardDrag({ container, cards, isEnabled, onDrop }: CardDragOpt
   };
 }
 
-function edgeSpeed(position: number, size: number): number {
-  if (position < EDGE_PX) return -SCROLL_PX_PER_FRAME;
-  return position > size - EDGE_PX ? SCROLL_PX_PER_FRAME : 0;
+function edgeSpeed(position: number, start: number, size: number): number {
+  const moved = position - start;
+  if (position < EDGE_PX && moved < -TOWARD_EDGE_PX) return -SCROLL_PX_PER_FRAME;
+  return position > size - EDGE_PX && moved > TOWARD_EDGE_PX ? SCROLL_PX_PER_FRAME : 0;
 }
 
 /** ช่องและจุดแทรกใต้นิ้วหรือเมาส์ */

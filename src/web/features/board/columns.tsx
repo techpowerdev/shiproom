@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { CARD_STATUSES } from "../../../domain/cards.ts";
 import { Link } from "../../router.tsx";
 import { type Board, type Card, STATUS_NAMES, TYPE_NAMES } from "./api.ts";
-import { type DropTarget, useCardDrag } from "./card-drag.ts";
+import { useCardDrag } from "./card-drag.ts";
+import type { DropTarget } from "./card-order.ts";
 
 type ColumnsProps = {
   projectKey: string;
@@ -15,7 +16,8 @@ type ColumnsProps = {
   labels: Map<string, string>;
   /** ไม่มีค่าเมื่อไม่ได้อยู่ในโหมดเลือก */
   selected: ReadonlySet<number> | undefined;
-  onToggle: (number: number) => void;
+  /** ไม่มีค่าระหว่างที่คำสั่งก่อนหน้ายังไม่เสร็จ */
+  onToggle: ((number: number) => void) | undefined;
   canDrag: boolean;
   onDrop: (card: Card, target: DropTarget) => void;
   cardHref: (number: number) => string;
@@ -68,7 +70,7 @@ export function Columns(props: ColumnsProps) {
               data-status={column.status}
               aria-labelledby={`column-${column.status}`}
             >
-              <h2 id={`column-${column.status}`}>
+              <h2 id={`column-${column.status}`} tabIndex={-1}>
                 {column.name} <span>{column.total}</span>
               </h2>
               {column.cards.length === 0 ? (
@@ -101,7 +103,8 @@ export function Columns(props: ColumnsProps) {
                           <input
                             type="checkbox"
                             checked={selected.has(card.number)}
-                            onChange={() => onToggle(card.number)}
+                            disabled={!onToggle}
+                            onChange={() => onToggle?.(card.number)}
                           />
                           <bdi>{card.title}</bdi>
                         </label>
@@ -141,7 +144,9 @@ export function Columns(props: ColumnsProps) {
           <span className="code">
             {projectKey}-{drag.card.number}
           </span>
-          <p>{drag.card.title}</p>
+          <p>
+            <bdi>{drag.card.title}</bdi>
+          </p>
         </div>
       )}
     </>
@@ -184,8 +189,11 @@ function MoreDone({ text, showMore }: MoreDoneProps) {
 
   const load = async () => {
     if (isLoading) return;
-    const links = button.current?.closest("section")?.querySelectorAll<HTMLElement>("li a");
-    lastShown.current = links?.[links.length - 1];
+    const column = button.current?.closest("section");
+    const items = column?.querySelectorAll<HTMLElement>("li a, li input");
+    // กรองอยู่แล้วช่องอาจไม่มีใบไหนเลย
+    lastShown.current =
+      items?.[items.length - 1] ?? column?.querySelector<HTMLElement>("h2") ?? undefined;
     setIsLoading(true);
     await showMore();
     setIsLoading(false);

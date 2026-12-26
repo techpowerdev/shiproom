@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Card } from "../../src/web/features/board/api.ts";
-import { isSamePlace, placeCard } from "../../src/web/features/board/card-drag.ts";
 import { ANYONE, filterCards, NOBODY } from "../../src/web/features/board/card-filter.ts";
+import { isSamePlace, placeCard } from "../../src/web/features/board/card-order.ts";
 
 const card = (number: number, fields: Partial<Card> = {}): Card => ({
   number,
@@ -35,23 +35,23 @@ test.each([
 
 test("วางการ์ดก่อนใบอื่น ท้ายช่อง และช่องเสร็จ", () => {
   const board = [card(1), card(2), card(3), card(4, { status: "done" })];
-  const three = board[2] as Card;
-  expect(numbers(placeCard(board, three, { status: "todo", before: 1 }))).toEqual([3, 1, 2, 4]);
-  expect(numbers(placeCard(board, three, { status: "review", before: null }))).toEqual([
-    1, 2, 4, 3,
-  ]);
-  const done = placeCard(board, three, { status: "done" }).filter(
-    ({ status }) => status === "done",
-  );
+  expect(numbers(placeCard(board, 3, { status: "todo", before: 1 }))).toEqual([3, 1, 2, 4]);
+  expect(numbers(placeCard(board, 3, { status: "review", before: null }))).toEqual([1, 2, 4, 3]);
+  const done = placeCard(board, 3, { status: "done" }).filter(({ status }) => status === "done");
   expect(numbers(done)).toEqual([3, 4]);
 });
 
 test("วางที่เดิมไม่นับว่าย้าย", () => {
   const board = [card(1), card(2), card(3, { status: "done" })];
-  const [one, two, three] = board as [Card, Card, Card];
-  expect(isSamePlace(board, one, { status: "todo", before: 2 })).toBe(true);
-  expect(isSamePlace(board, two, { status: "todo", before: null })).toBe(true);
-  expect(isSamePlace(board, two, { status: "todo", before: 1 })).toBe(false);
-  expect(isSamePlace(board, two, { status: "review", before: null })).toBe(false);
-  expect(isSamePlace(board, three, { status: "done" })).toBe(true);
+  expect(isSamePlace(board, 1, { status: "todo", before: 2 })).toBe(true);
+  expect(isSamePlace(board, 2, { status: "todo", before: null })).toBe(true);
+  expect(isSamePlace(board, 2, { status: "todo", before: 1 })).toBe(false);
+  expect(isSamePlace(board, 2, { status: "review", before: null })).toBe(false);
+  expect(isSamePlace(board, 3, { status: "done" })).toBe(true);
+});
+
+test("การ์ดที่ไม่อยู่บนบอร์ดแล้วไม่โผล่กลับมา และไม่นับว่าอยู่ที่เดิม", () => {
+  const board = [card(1), card(2, { status: "review" })];
+  expect(placeCard(board, 9, { status: "todo", before: null })).toEqual(board);
+  expect(isSamePlace(board, 2, { status: "todo", before: 1 })).toBe(false);
 });

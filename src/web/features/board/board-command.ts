@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CardStatus } from "../../../domain/cards.ts";
 import { isStillSignedInAs } from "../../api.ts";
 import type { Refresh } from "../../components/org-screen.tsx";
@@ -10,7 +10,7 @@ import {
   readFailure,
   STATUS_NAMES,
 } from "./api.ts";
-import { type DropTarget, placeCard } from "./card-drag.ts";
+import { type DropTarget, placeCard } from "./card-order.ts";
 
 type BoardCommandOptions = {
   orgId: string;
@@ -21,7 +21,7 @@ type BoardCommandOptions = {
   onDenied: (status: number) => void;
 };
 
-type Dropped = { card: Card; target: DropTarget };
+type Dropped = { number: number; target: DropTarget; isSaved: boolean };
 
 /** คำสั่งที่สั่งจากบอร์ดโดยตรง ทำทีละคำสั่งตามลำดับที่สั่ง ผิดหรือไม่สำเร็จแล้วการ์ดกลับที่เดิมพร้อมเหตุผล */
 export function useBoardCommand(options: BoardCommandOptions) {
@@ -31,10 +31,15 @@ export function useBoardCommand(options: BoardCommandOptions) {
   const [pendingCount, setPendingCount] = useState(0);
   // ตำแหน่งที่เพิ่งวาง แสดงระหว่างรอเซิร์ฟเวอร์
   const [dropped, setDropped] = useState<Dropped[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: บอร์ดชุดใหม่มีผลของคำสั่งที่บันทึกแล้วอยู่ในตัว
+  useEffect(() => {
+    setDropped((waiting) => waiting.filter(({ isSaved }) => !isSaved));
+  }, [cards]);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const run = (
     work: (commands: CardCommands) => Promise<Card[]>,
+    /** ทำเมื่อเซิร์ฟเวอร์บันทึกแล้ว และคืนข้อความที่จะบอก */
     report: (changed: Card[]) => string,
   ): Promise<boolean> => {
     setPendingCount((count) => count + 1);
@@ -76,7 +81,7 @@ export function useBoardCommand(options: BoardCommandOptions) {
     );
 
   return {
-    cards: dropped.reduce((shown, { card, target }) => placeCard(shown, card, target), cards),
+    cards: dropped.reduce((shown, { number, target }) => placeCard(shown, number, target), cards),
     message,
     setMessage: (text: string) => {
       setMessage(text);
@@ -94,15 +99,23 @@ export function useBoardCommand(options: BoardCommandOptions) {
             : `เอาผู้รับผิดชอบออกจาก ${chosen.length} ใบแล้ว`,
       ),
     drop: (card: Card, target: DropTarget) => {
-      const drop = { card, target };
+      const drop = { number: card.number, target, isSaved: false };
       setDropped((waiting) => [...waiting, drop]);
       return run(
         (commands) => commands.move([card.number], target.status, target.before),
-        (moved) =>
-          card.status === target.status
+        (moved) => {
+          // คงตำแหน่งที่วางไว้จนกว่าบอร์ดชุดใหม่จะมาถึง การ์ดจึงไม่เด้งกลับ
+          setDropped((waiting) =>
+            waiting.map((other) => (other === drop ? { ...drop, isSaved: true } : other)),
+          );
+          return card.status === target.status
             ? "เปลี่ยนลำดับแล้ว"
-            : `ย้ายไป${STATUS_NAMES[target.status]}แล้ว${describeLeft(moved)}`,
-      ).finally(() => setDropped((waiting) => waiting.filter((other) => other !== drop)));
+            : `ย้ายไป${STATUS_NAMES[target.status]}แล้ว${describeLeft(moved)}`;
+        },
+      ).then((isDone) => {
+        if (!isDone) setDropped((waiting) => waiting.filter((other) => other !== drop));
+        return isDone;
+      });
     },
   };
 }

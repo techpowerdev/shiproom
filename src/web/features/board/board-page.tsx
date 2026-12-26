@@ -7,7 +7,7 @@ import { PageHeading } from "../../components/page-heading.tsx";
 import { NotFound } from "../../components/status.tsx";
 import { Link, navigate } from "../../router.tsx";
 import { AddCardDialog } from "./add-card-dialog.tsx";
-import { type Board, getBoard } from "./api.ts";
+import { type Board, type Card, getBoard } from "./api.ts";
 import { useBoardCommand } from "./board-command.ts";
 import { type CardFilter, filterCards, isFiltering, NO_FILTER } from "./card-filter.ts";
 import { CardPanel } from "./card-panel.tsx";
@@ -77,6 +77,8 @@ function BoardSkeleton() {
   );
 }
 
+const countDone = (cards: Card[]) => cards.filter(({ status }) => status === "done").length;
+
 type BoardViewProps = Board & {
   org: Org;
   userId: string;
@@ -95,6 +97,7 @@ function BoardView(props: BoardViewProps) {
   const [openDialog, setOpenDialog] = useState<"add" | "rename">();
   const [filter, setFilter] = useState<CardFilter>(NO_FILTER);
   const [selected, setSelected] = useState<ReadonlySet<number>>();
+  const selectionBar = useRef<HTMLElement>(null);
   const selectButton = useRef<HTMLButtonElement>(null);
   const isOwner = org.role === "owner";
 
@@ -120,6 +123,7 @@ function BoardView(props: BoardViewProps) {
     onDenied: handleDenied,
   });
   const { message, setMessage } = command;
+  const loadedDoneCount = countDone(command.cards);
   const shownCards = filterCards(command.cards, filter, project.key);
   // ใบที่ถูกกรองออกหรือถูกลบไปแล้วต้องไม่โดนสั่งโดยไม่เห็น
   const chosen = shownCards.filter(({ number }) => selected?.has(number));
@@ -131,8 +135,18 @@ function BoardView(props: BoardViewProps) {
       return next;
     });
   const stopSelecting = () => {
+    // ระหว่างรอผล ผู้ใช้อาจไปพิมพ์ค้นหาแล้ว
+    const isFocusFree =
+      document.activeElement === document.body ||
+      selectionBar.current?.contains(document.activeElement);
     setSelected(undefined);
-    selectButton.current?.focus();
+    if (isFocusFree) selectButton.current?.focus();
+  };
+  /** สำเร็จแล้วออกจากโหมดเลือก ไม่สำเร็จให้เลือกค้างไว้เพื่อแก้แล้วสั่งใหม่ */
+  const finishSelection = (isDone: boolean) => {
+    if (isDone) return stopSelecting();
+    // เมนูที่กดหายไประหว่างรอผล
+    if (document.activeElement === document.body) selectionBar.current?.focus();
   };
 
   const open = (dialog: "add" | "rename") => {
@@ -163,7 +177,9 @@ function BoardView(props: BoardViewProps) {
               type="button"
               className="button"
               aria-pressed={selected !== undefined}
+              aria-disabled={command.isBusy}
               onClick={() => {
+                if (command.isBusy) return;
                 setMessage("");
                 if (selected) stopSelecting();
                 else setSelected(new Set());
@@ -199,11 +215,12 @@ function BoardView(props: BoardViewProps) {
         <Columns
           projectKey={project.key}
           cards={shownCards}
-          done={done}
-          loadedDoneCount={command.cards.filter(({ status }) => status === "done").length}
+          // รวมใบที่เพิ่งวางแต่เซิร์ฟเวอร์ยังไม่ตอบ
+          done={{ ...done, total: done.total + loadedDoneCount - countDone(cards) }}
+          loadedDoneCount={loadedDoneCount}
           isFiltered={isFiltering(filter)}
           selected={selected}
-          onToggle={toggle}
+          onToggle={command.isBusy ? undefined : toggle}
           canDrag={!selected}
           onDrop={(card, target) => void command.drop(card, target)}
           labels={labels}
@@ -216,15 +233,16 @@ function BoardView(props: BoardViewProps) {
         />
         {selected && (
           <SelectionBar
+            ref={selectionBar}
             count={chosen.length}
             labels={labels}
             isBusy={command.isBusy}
             onMove={async (status) => {
-              if (await command.move(chosen, status)) stopSelecting();
+              finishSelection(await command.move(chosen, status));
             }}
             onAssign={async (user) => {
               const name = user && (labels.get(user) ?? "สมาชิก");
-              if (await command.assign(chosen, user, name)) stopSelecting();
+              finishSelection(await command.assign(chosen, user, name));
             }}
             onCancel={stopSelecting}
           />

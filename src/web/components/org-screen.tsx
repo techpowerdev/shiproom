@@ -37,11 +37,14 @@ export function OrgScreen<Data>(props: OrgScreenProps<Data>) {
   const { loading = <Loading />, notFoundTitle = "ไม่พบองค์กรนี้" } = props;
   const [{ data, error }, setState] = useState<State<Data>>({});
   const latestRequest = useRef(0);
+  const isLeft = useRef(false);
   const userId = me.user.id;
   const isListed = me.orgs.some(({ id }) => id === orgId);
 
   const refresh = useCallback<Refresh>(
     async ({ clear = false } = {}) => {
+      // คำสั่งที่เพิ่งเสร็จหลังออกจากหน้าไปแล้ว
+      if (isLeft.current) return;
       const request = ++latestRequest.current;
       if (clear) setState({});
       const isCurrent = () => request === latestRequest.current;
@@ -64,8 +67,10 @@ export function OrgScreen<Data>(props: OrgScreenProps<Data>) {
   );
 
   useEffect(() => {
+    isLeft.current = false;
     void refresh();
     return () => {
+      isLeft.current = true;
       latestRequest.current++;
     };
   }, [refresh]);

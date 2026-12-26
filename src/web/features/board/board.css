@@ -330,6 +330,7 @@ dialog.card-panel {
   font-size: 16px;
 }
 
+.board-column h2:focus,
 .card-panel h3:focus {
   outline: none;
   box-shadow: none;

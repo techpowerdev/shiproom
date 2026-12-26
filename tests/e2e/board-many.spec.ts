@@ -188,6 +188,31 @@ test("บนจอสัมผัสต้องแตะค้างก่อ�
   await expect(titles(page, "รอทำ")).toHaveText(["หนึ่ง", "สอง"]);
 });
 
+test("แตะค้างที่ริมการ์ดใกล้ขอบจอแล้วปล่อย การ์ดไม่ย้ายช่องเองและไม่เปิด (AC-10)", async ({
+  browserName,
+  page,
+  user,
+}, { project }) => {
+  test.skip(browserName !== "chromium" || project.name !== "phone", "ส่งการแตะจริงได้เฉพาะ Chromium");
+  await openBoardWith(user, [{ title: "อีกใบ" }, { title: "กำลังทำอยู่", status: "in_progress" }]);
+  const xOf = async () => (await column(page, "กำลังทำ").boundingBox())?.x ?? 0;
+  await button(page, "กำลังทำ 1").click();
+  await expect.poll(xOf).toBe(16);
+  const { y } = await centerOf(page, "กำลังทำอยู่");
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: 31, y }],
+  });
+  await expect(page.locator(".board-ghost")).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await xOf()).toBe(16);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(400);
+  await expect(panel(page)).toHaveCount(0);
+  await expect(titles(page, "กำลังทำ")).toHaveText(["กำลังทำอยู่"]);
+});
+
 test("เลือกหลายใบด้วยคีย์บอร์ด แล้วย้ายและมอบหมายพร้อมกัน (AC-11, AC-12, AC-21)", async ({
   browser,
   page,
@@ -244,6 +269,7 @@ test("ใบหนึ่งผิดกติกาหรือถูกลบ �
   await expect(alert(page)).toContainText("CAFE-2");
   await expect(heading(page, "รอทำ 2")).toBeVisible();
   // เลือกไว้เหมือนเดิม จึงแก้แล้วสั่งใหม่ได้
+  await expect(bar(page)).toBeFocused();
   await expect(bar(page)).toContainText("เลือก 2 ใบ");
   await expectUsable(page);
 
@@ -367,4 +393,60 @@ test("ถูกเอาออกหรือ session หมดอายุร�
     await expect(board(tab)).toHaveCount(0);
   }
   await expect(page.getByRole("link", { name: "เข้าสู่ระบบด้วย Google" })).toBeVisible();
+});
+
+test("ลากตอนกรองอยู่ แทรกก่อนใบที่เห็น และใบที่ซ่อนยังอยู่ลำดับเดิม (AC-10, AC-16)", async ({ page, user }) => {
+  await openBoardWith(user, [
+    { title: "ก 1" },
+    { title: "ซ่อน" },
+    { title: "ก 2" },
+    { title: "ก 3" },
+  ]);
+  await page.getByRole("searchbox").fill("ก ");
+  const second = await centerOf(page, "ก 2");
+  await liftTo(page, "ก 3", { x: second.x, y: second.y - 10 });
+  await page.mouse.up();
+  await expect(status(page)).toHaveText("เปลี่ยนลำดับแล้ว");
+  await page.getByRole("searchbox").fill("");
+  await expect(titles(page, "รอทำ")).toHaveText(["ก 1", "ซ่อน", "ก 3", "ก 2"]);
+});
+
+test("ผิดกติกาหลายใบ บอกรหัสครบทุกใบ (AC-11)", async ({ page, user }) => {
+  await openBoardWith(user, three);
+  await button(page, "เลือก").click();
+  for (const title of ["หนึ่ง", "สาม"]) await pick(page, title).check();
+  await inBar(page, "ย้ายไป การ์ดที่เลือก").click();
+  await inBar(page, "เสร็จ").click();
+  await expect(alert(page)).toContainText("ใบที่ทำไม่ได้ทั้งหมด: CAFE-1, CAFE-3");
+});
+
+test("เปลี่ยนบัญชีระหว่างที่คำสั่งรอคิว คำสั่งที่เหลือไม่ถูกส่งในชื่อของอีกคน", async ({ browser, page, user }) => {
+  await openBoardWith(user, three);
+  const member = await addMember(browser, page);
+  const theirs = await member.page.context().cookies("http://localhost:3100");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent = 0;
+  await page.route("**/actions/move_cards", async (route) => {
+    sent++;
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  for (const [title, top] of [
+    ["สาม", "หนึ่ง"],
+    ["สอง", "สาม"],
+  ] as const) {
+    const first = await centerOf(page, top);
+    await liftTo(page, title, { x: first.x, y: first.y - 10 });
+    await page.mouse.up();
+    await expect(titles(page, "รอทำ").first()).toHaveText(title);
+  }
+  await page.context().addCookies(theirs);
+  release();
+  await expect(page.getByRole("button", { name: "บัญชี มานี" })).toBeVisible();
+  await expect(titles(page, "รอทำ")).toHaveText(["สาม", "หนึ่ง", "สอง"]);
+  expect(sent).toBe(1);
 });

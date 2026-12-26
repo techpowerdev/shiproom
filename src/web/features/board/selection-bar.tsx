@@ -1,8 +1,10 @@
+import type { Ref } from "react";
 import { CARD_STATUSES, type CardStatus, MAX_CARDS_PER_COMMAND } from "../../../domain/cards.ts";
 import { Menu } from "../../components/menu.tsx";
 import { STATUS_NAMES } from "./api.ts";
 
 type SelectionBarProps = {
+  ref: Ref<HTMLElement>;
   count: number;
   labels: Map<string, string>;
   isBusy: boolean;
@@ -13,11 +15,11 @@ type SelectionBarProps = {
 
 /** แถบคำสั่งของโหมดเลือกหลายใบ อยู่ล่างจอเสมอ */
 export function SelectionBar(props: SelectionBarProps) {
-  const { count, labels, isBusy, onMove, onAssign, onCancel } = props;
+  const { ref, count, labels, isBusy, onMove, onAssign, onCancel } = props;
   const isTooMany = count > MAX_CARDS_PER_COMMAND;
   const canAct = count > 0 && !isTooMany && !isBusy;
   return (
-    <section className="selection-bar" aria-label="คำสั่งกับการ์ดที่เลือก">
+    <section ref={ref} className="selection-bar" aria-label="คำสั่งกับการ์ดที่เลือก" tabIndex={-1}>
       <p aria-live="polite">
         {isBusy
           ? "กำลังทำ"

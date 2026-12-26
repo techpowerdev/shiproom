@@ -347,7 +347,7 @@ test("มอบหมายให้สมาชิก ชื่อซ้ำก�
   await openNewCard(user);
   await addMember(browser, page);
   await page.reload();
-  const assignee = page.getByLabel("ผู้รับผิดชอบ");
+  const assignee = panel(page).getByLabel("ผู้รับผิดชอบ");
   await expect(assignee.getByRole("option")).toHaveText(["ไม่มีผู้รับผิดชอบ", "สมหญิง ใจดี", "มานี"]);
   const [memberId = ""] = await assignee.selectOption("มานี");
   await expect(status(page)).toHaveText("มอบหมายให้ มานี แล้ว");
