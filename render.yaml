@@ -1,0 +1,22 @@
+# ตั้งค่า staging บน Render ค่าจริงของตัวแปรใส่ในหน้าเว็บของ Render ไม่ใส่ในไฟล์นี้
+services:
+  - type: web
+    name: shiproom-staging
+    runtime: node
+    plan: free
+    region: singapore
+    branch: develop
+    # deploy เฉพาะ commit ที่ CI ผ่านแล้ว
+    autoDeployTrigger: checksPass
+    # แผนนี้ไม่มีขั้นก่อน deploy จึงรัน migration ท้าย build ซึ่งเกิดครั้งเดียวต่อรุ่น
+    buildCommand: npm ci --include=dev && npm run build && npm run db:migrate
+    # ตัวเซิร์ฟเวอร์ไม่ต้องรู้บัญชีที่แก้โครงฐานข้อมูลได้
+    startCommand: env -u MIGRATION_DATABASE_URL npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: APP_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false

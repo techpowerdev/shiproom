@@ -1,6 +1,6 @@
 # Deployment
 
-> **ยังไม่เขียน:** เป็นโครงจากต้นแบบ จะเติมในช่วง M4 ก่อนเปิดใช้จริง
+> **เขียนแล้วเฉพาะ staging** ส่วน production และ rollback จะเติมในช่วง M4 ก่อนเปิดใช้จริง
 
 > คำแนะนำ: เขียนให้คนที่ไม่เคย deploy ทำตามได้ และระบุคำสั่งจริง
 
@@ -8,10 +8,25 @@
 
 | ชื่อ | URL | Deploy จาก | ใครอนุมัติ |
 |---|---|---|---|
-| Staging | [...] | `develop` | อัตโนมัติ |
+| Staging | [เติมเมื่อสร้างแล้ว] | `develop` | อัตโนมัติ |
 | Production | [...] | `main` | [...] |
 
-ค่าที่ต้องตั้งดูจาก `.env.example` และเก็บค่าจริงที่ [ที่เก็บความลับ]
+ค่าที่ต้องตั้งดูจาก `.env.example` และเก็บค่าจริงใน Environment ของ Render เท่านั้น
+
+## ตั้ง staging ครั้งแรก
+
+ทำโดยเจ้าของโปรเจกต์ เพราะต้องใช้บัญชีและรหัสผ่าน ห้ามส่งรหัสหรือ connection string ในแชต
+
+1. **Neon:** สร้างโปรเจกต์ใหม่ region Singapore แล้วเปิด SQL Editor
+2. คัดลอก [`setup-roles.sql`](../../src/db/setup-roles.sql) ไปวาง เปลี่ยน `CHANGE_ME_MIGRATE` และ `CHANGE_ME_APP` เป็นรหัสสุ่มคนละชุด แล้วรัน
+3. คัดลอก connection string แบบ direct (ไม่ใช่ pooled) แล้วเปลี่ยนชื่อผู้ใช้และรหัสเป็นของ `shiproom_migrate`
+4. **Render:** New > Blueprint เลือก repo นี้และกิ่ง `develop` Render จะอ่าน [`render.yaml`](../../render.yaml)
+5. ใส่ `MIGRATION_DATABASE_URL` จากข้อ 3 และ `APP_URL` เป็นที่อยู่ `https://...onrender.com` ของบริการ ถ้าที่อยู่จริงต่างจากที่ใส่ ให้แก้ใน Environment แล้ว deploy ใหม่
+6. เปิด `<APP_URL>/healthz` ต้องเห็น `{"status":"ok"}`
+
+ตอนนี้เซิร์ฟเวอร์ยังไม่ต่อฐานข้อมูล จึงยังไม่ต้องตั้ง `DATABASE_URL` จะเพิ่มพร้อม `accounts/001`
+
+**Migration บน staging:** รันท้ายขั้น build ถ้าไม่ผ่าน Render จะไม่ deploy และรุ่นเดิมทำงานต่อ รุ่นเดิมจึงต้องใช้กับโครงใหม่ได้เสมอ ตามกติกาเพิ่มก่อนลบทีหลัง
 
 ## กิ่งและรุ่น
 

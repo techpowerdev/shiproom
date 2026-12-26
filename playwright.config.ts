@@ -1,0 +1,18 @@
+import { defineConfig } from "@playwright/test";
+
+const PORT = 3100;
+
+export default defineConfig({
+  testDir: "tests/e2e",
+  forbidOnly: Boolean(process.env.CI),
+  use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
+  projects: [
+    { name: "phone", use: { viewport: { width: 360, height: 740 }, hasTouch: true } },
+    { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
+  ],
+  webServer: {
+    command: "node src/server/main.ts",
+    url: `http://localhost:${PORT}/healthz`,
+    env: { APP_ENV: "test", APP_URL: `http://localhost:${PORT}`, PORT: String(PORT) },
+  },
+});
