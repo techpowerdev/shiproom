@@ -12,6 +12,8 @@
     "start": "node --env-file-if-exists=.env src/server/main.ts",
     "db:local": "node --env-file-if-exists=.env src/db/local.ts",
     "db:migrate": "node --env-file-if-exists=.env src/db/migrate-cli.ts",
+    "backup:create": "node --env-file-if-exists=.env src/backup/create-cli.ts",
+    "backup:restore": "node --env-file-if-exists=.env src/backup/restore-cli.ts",
     "check": "biome ci . && tsc -p tsconfig.json && tsc -p tsconfig.web.json",
     "format": "biome check --write .",
     "test": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run",

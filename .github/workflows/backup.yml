@@ -1,0 +1,34 @@
+name: backup
+# งานนี้ถือรหัสที่อ่านข้อมูลลูกค้าได้ทุกองค์กร และ log เป็นสาธารณะ
+# scripts/check_repo.py กันตัวกระตุ้นอื่น cache และ services ดู docs/features/operations/001-daily-backup/design.md
+on:
+  schedule:
+    # 02:17 ตามเวลาไทย เลี่ยงต้นชั่วโมงที่ GitHub มักเริ่มช้า
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # environment นี้ต้องจำกัดกิ่งเป็น develop
+    environment: backup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - run: npm ci --ignore-scripts --omit=dev
+      - run: scripts/install_age.sh
+      - run: node src/backup/create-cli.ts
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
