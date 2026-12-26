@@ -6,6 +6,7 @@ import { joinOrg, newInvite, newOrgId, signIn, type TestUser } from "../support/
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
 import { findOrgLeaks, listEndpoints, takesOrg } from "../support/org-leaks.ts";
+import { addCard, newProject } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
 const { appUrl, migrateUrl } = inject("database");
@@ -41,7 +42,10 @@ test("สมาชิกของ A เข้าถึงองค์กร B �
   const member = await signIn(pool, { email: "member-of-b@example.com" });
   await joinOrg(pool, userB, orgB, member);
   const invite = await newInvite(pool, userB, orgB, "waiting-for-b@example.com");
-  expect(await probe(app, { user: member.id, invite: invite.id })).toEqual([]);
+  const project = await newProject(pool, userB, orgB, "BBB");
+  await addCard(pool, userB, orgB, project.id);
+  const ids = { user: member.id, invite: invite.id, project: project.id };
+  expect(await probe(app, ids)).toEqual([]);
 });
 
 // ถ้าเพิ่ม endpoint ที่รับรหัสขององค์กรทางอื่น เทสต์ข้างบนจะมองไม่เห็น จึงต้องตั้งใจเพิ่มชื่อที่นี่

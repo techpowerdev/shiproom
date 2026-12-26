@@ -46,7 +46,12 @@ test("อีเมลที่อนุญาตสร้างองค์ก�
   expect(org).toEqual({ id: expect.any(String), name: "ทีมของฉัน" });
 
   const read = await browser.request(`/api/v1/orgs/${org.id}`);
-  expect(await read.json()).toEqual({ ...org, time_zone: "Asia/Bangkok", role: "owner" });
+  expect(await read.json()).toEqual({
+    ...org,
+    time_zone: "Asia/Bangkok",
+    role: "owner",
+    projects: [],
+  });
   expect(read.headers.get("Cache-Control")).toBe("no-store");
 });
 

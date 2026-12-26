@@ -84,8 +84,9 @@ export function memberRoutes({ config, pool }: { config: Config; pool: pg.Pool }
   return routes;
 }
 
-// ฐานข้อมูลตรวจซ้ำอีกชั้น ตรวจที่นี่ก่อนเพื่อไม่ให้สมาชิกรู้ว่ารหัสหรืออีเมลที่ลองนั้นใช้ได้หรือไม่
-function requireOwner({ role }: OrgContext): void {
+// ฐานข้อมูลตรวจซ้ำเฉพาะสมาชิกและคำเชิญ ส่วนโปรเจกต์มีด่านนี้ด่านเดียว ห้ามเอาออก
+// ตรวจที่นี่ก่อนเพื่อไม่ให้สมาชิกรู้ว่ารหัสหรืออีเมลที่ลองนั้นใช้ได้หรือไม่
+export function requireOwner({ role }: OrgContext): void {
   if (role !== "owner") throw new AccessDeniedError("forbidden");
 }
 

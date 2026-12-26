@@ -1,0 +1,89 @@
+import type { OrgContext } from "./with-org.ts";
+
+export type Project = { id: string; key: string; name: string };
+
+/** ไม่มีโปรเจกต์นี้ในองค์กร หรือเป็นขององค์กรอื่น */
+export class ProjectNotFoundError extends Error {
+  constructor() {
+    super("ไม่พบโปรเจกต์");
+  }
+}
+
+// คำขอที่รอล็อกถือการเชื่อมต่อไว้ จึงไม่ให้รอนานจนคนอื่นใช้ไม่ได้
+export async function limitLockWait({ client }: OrgContext): Promise<void> {
+  await client.query("SET LOCAL lock_timeout = '5s'");
+}
+
+export async function listProjects({ client, orgId }: OrgContext): Promise<Project[]> {
+  const { rows } = await client.query<Project>(
+    "SELECT id, key, name FROM public.projects WHERE org_id = $1 ORDER BY name, key",
+    [orgId],
+  );
+  return rows;
+}
+
+export async function getProject(context: OrgContext, projectId: string): Promise<Project> {
+  const { rows } = await context.client.query<Project>(
+    "SELECT id, key, name FROM public.projects WHERE org_id = $1 AND id = $2",
+    [context.orgId, projectId],
+  );
+  return found(rows[0]);
+}
+
+export type CreateProjectResult =
+  { result: "created" | "existing" | "key_taken"; project: Project } | { result: "limit" };
+
+export async function createProject(
+  context: OrgContext,
+  { name, key, limit }: { name: string; key: string; limit: number },
+): Promise<CreateProjectResult> {
+  const { client, orgId, userId } = context;
+  await limitLockWait(context);
+  // ให้การสร้างในองค์กรเดียวกันเข้าทีละคำขอ แอปไม่มีสิทธิ์ล็อกแถวขององค์กร จึงใช้ล็อกแบบตั้งชื่อ
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('projects:' || $1, 0))", [
+    orgId.toLowerCase(),
+  ]);
+
+  const { rows: sameKey } = await client.query<Project & { is_mine: boolean }>(
+    `SELECT id, key, name, created_by IS NOT DISTINCT FROM $3 AS is_mine
+     FROM public.projects WHERE org_id = $1 AND key = $2`,
+    [orgId, key, userId],
+  );
+  const taken = sameKey[0];
+  if (taken) {
+    const { is_mine, ...project } = taken;
+    return { result: is_mine && project.name === name ? "existing" : "key_taken", project };
+  }
+
+  const { rows: counts } = await client.query<{ count: number }>(
+    "SELECT count(*)::integer AS count FROM public.projects WHERE org_id = $1",
+    [orgId],
+  );
+  if ((counts[0]?.count ?? 0) >= limit) return { result: "limit" };
+
+  const { rows } = await client.query<Project>(
+    `INSERT INTO public.projects (org_id, name, key, created_by) VALUES ($1, $2, $3, $4)
+     RETURNING id, key, name`,
+    [orgId, name, key, userId],
+  );
+  return { result: "created", project: found(rows[0]) };
+}
+
+export async function renameProject(
+  context: OrgContext,
+  projectId: string,
+  name: string,
+): Promise<Project> {
+  await limitLockWait(context);
+  const { rows } = await context.client.query<Project>(
+    `UPDATE public.projects SET name = $3 WHERE org_id = $1 AND id = $2
+     RETURNING id, key, name`,
+    [context.orgId, projectId, name],
+  );
+  return found(rows[0]);
+}
+
+function found(project: Project | undefined): Project {
+  if (!project) throw new ProjectNotFoundError();
+  return project;
+}

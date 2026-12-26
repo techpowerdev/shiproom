@@ -24,7 +24,7 @@ erDiagram
   CARDS |o--o| CARDS : checks
   CARDS ||--o{ SUBTASKS : has
   CARDS ||--o{ QUESTIONS : asks
-  CARDS |o--o{ EVENTS : records
+  CARDS ||--o{ EVENTS : records
 ```
 
 ## 2. ตาราง
@@ -36,7 +36,7 @@ erDiagram
 | `organizations` | เจ้าของข้อมูล | `name`, `time_zone`, `created_by`, `create_key` | `create_key` ไม่ซ้ำต่อผู้สร้าง |
 | `memberships` | ใครอยู่องค์กรไหน | `user_id`, `role` | หนึ่งแถวต่อคนต่อองค์กร |
 | `invites` | ลิงก์เชิญ | `email`, `token_hash`, `expires_at`, `used_at` | เก็บเฉพาะค่าแฮช รออยู่ได้ใบเดียวต่ออีเมลต่อองค์กร แอปอ่านและเขียนผ่านฟังก์ชันเท่านั้น |
-| `projects` | บอร์ด | `name`, `key`, `last_card_no`, `approve_subtasks_first` | `key` ไม่ซ้ำในองค์กร |
+| `projects` | บอร์ด | `name`, `key`, `last_card_no`, `created_by`, `approve_subtasks_first` (ยังไม่สร้าง) | `key` ไม่ซ้ำในองค์กร และแอปแก้ไม่ได้ |
 | `agents` | AI ที่ต่อเข้ามา | `project_id`, `name`, `token_hash`, `revoked_at` | หนึ่ง agent ต่อหนึ่งโปรเจกต์ |
 | `requests` | คำขอ | `title`, `detail`, `status` | – |
 | `sprints` | รอบงาน | `name`, `goal`, `starts_on`, `ends_on`, `status` | รันได้ทีละหนึ่ง (BR-09) |
@@ -50,7 +50,7 @@ erDiagram
 
 ### ตารางที่มีกติกามากที่สุด
 
-ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา
+ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา ส่วนที่สร้างแล้วอยู่ใน [design ของ board/001](../features/board/001-projects-and-board/design.md#ข้อมูล) และ migration ที่เหลือเป็นแนวทางของสเปกถัดไป
 
 ```sql
 CREATE TABLE organizations (

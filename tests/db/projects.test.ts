@@ -1,0 +1,132 @@
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeEach, expect, inject, test } from "vitest";
+import { createCard } from "../../src/db/cards.ts";
+import { createPool } from "../../src/db/pool.ts";
+import { createProject } from "../../src/db/projects.ts";
+import { withOrg } from "../../src/db/with-org.ts";
+import { newOrgId, signIn, type TestUser } from "../support/accounts.ts";
+import { addCard, newProject } from "../support/projects.ts";
+
+const { appUrl, migrateUrl } = inject("database");
+const pool = createPool(appUrl);
+const owner = new pg.Pool({ connectionString: migrateUrl });
+afterAll(() => Promise.all([pool.end(), owner.end()]));
+
+let user: TestUser;
+let orgId: string;
+beforeEach(async () => {
+  user = await signIn(pool);
+  orgId = await newOrgId(pool, user);
+});
+
+const inOrg = <T>(work: Parameters<typeof withOrg<T>>[3]) => withOrg(pool, orgId, user.id, work);
+const statusesOf = (outcomes: { result: string }[]) => outcomes.map(({ result }) => result).sort();
+
+test("เหลืออีกหนึ่งก่อนครบเพดานโปรเจกต์ ส่งพร้อมกันสำเร็จแค่หนึ่ง และส่งซ้ำได้ผลเดิม (AC-11)", async () => {
+  await newProject(pool, user, orgId, "AAA");
+  const create = (key: string) =>
+    inOrg((context) => createProject(context, { name: "ชื่อ", key, limit: 2 }));
+  const outcomes = await Promise.all(["BB1", "BB2", "BB3"].map(create));
+  expect(statusesOf(outcomes)).toEqual(["created", "limit", "limit"]);
+
+  const created = outcomes.find(({ result }) => result === "created");
+  if (created?.result !== "created") throw new Error("ไม่มีตัวที่สร้างสำเร็จ");
+  expect(await create(created.project.key)).toEqual({ ...created, result: "existing" });
+});
+
+test("เหลืออีกหนึ่งก่อนครบเพดานการ์ด ส่งพร้อมกันสำเร็จแค่หนึ่ง การ์ดที่เสร็จไม่นับ (AC-11)", async () => {
+  const { id } = await newProject(pool, user, orgId, "AAA");
+  await addCard(pool, user, orgId, id);
+  await addCard(pool, user, orgId, id);
+  await owner.query("UPDATE cards SET status = 'done' WHERE project_id = $1 AND number = 1", [id]);
+
+  const keys = [randomUUID(), randomUUID(), randomUUID()];
+  const create = (createKey: string) =>
+    inOrg((context) =>
+      createCard(context, id, {
+        title: "ใหม่",
+        type: "general",
+        createKey,
+        actorName: "ก",
+        limit: 2,
+      }),
+    );
+  const outcomes = await Promise.all(keys.map(create));
+  expect(statusesOf(outcomes)).toEqual(["created", "limit", "limit"]);
+
+  const index = outcomes.findIndex(({ result }) => result === "created");
+  expect((await create(keys[index] as string)).result).toBe("existing");
+  // คำขอที่ถูกปฏิเสธต้องไม่กินเลข
+  const { rows } = await owner.query("SELECT last_card_no FROM projects WHERE id = $1", [id]);
+  expect(rows[0].last_card_no).toBe(3);
+});
+
+test("BR-08 บันทึกประวัติไม่ได้แล้วต้องไม่มีการ์ด (AC-10)", async () => {
+  const { id } = await newProject(pool, user, orgId, "AAA");
+  // ทำให้การเพิ่มประวัติของชื่อนี้ล้มเหลว โดยไม่กระทบเทสต์อื่นที่ใช้ฐานข้อมูลเดียวกัน
+  await owner.query(`
+    CREATE FUNCTION fail_event() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'event failed'; END $$;
+    REVOKE ALL ON FUNCTION fail_event() FROM PUBLIC;
+    CREATE TRIGGER fail_event BEFORE INSERT ON events FOR EACH ROW
+      WHEN (NEW.actor_name = 'ประวัติล้มเหลว') EXECUTE FUNCTION fail_event();`);
+  await expect(
+    inOrg((context) =>
+      createCard(context, id, {
+        title: "ใหม่",
+        type: "build",
+        createKey: "k",
+        actorName: "ประวัติล้มเหลว",
+        limit: 10,
+      }),
+    ),
+  ).rejects.toThrow("event failed");
+  await owner.query("DROP TRIGGER fail_event ON events; DROP FUNCTION fail_event()");
+  expect((await owner.query("SELECT 1 FROM cards WHERE project_id = $1", [id])).rowCount).toBe(0);
+  expect((await addCard(pool, user, orgId, id)).number).toBe(1);
+});
+
+test("BR-08 บัญชีของแอปแก้ ลบ อ่าน หรือกำหนดเวลาในประวัติไม่ได้ (AC-10)", async () => {
+  const { id } = await newProject(pool, user, orgId, "AAA");
+  await addCard(pool, user, orgId, id);
+  for (const sql of [
+    "UPDATE events SET actor_name = 'x'",
+    "DELETE FROM events",
+    "TRUNCATE events",
+    "SELECT * FROM events",
+    "INSERT INTO events (at) VALUES (now())",
+    "DELETE FROM cards",
+    "UPDATE cards SET title = 'x'",
+    "UPDATE projects SET key = 'XX'",
+    "DELETE FROM projects",
+  ]) {
+    await expect(
+      inOrg(({ client }) => client.query(sql)),
+      sql,
+    ).rejects.toThrow("permission denied");
+  }
+});
+
+test("การ์ดและโปรเจกต์ชี้ข้ามองค์กรไม่ได้แม้เขียน SQL ตรง (AC-12)", async () => {
+  const other = await signIn(pool);
+  const otherOrg = await newOrgId(pool, other);
+  const theirs = await newProject(pool, other, otherOrg, "BBB");
+  const insertCard = (org: string) =>
+    inOrg(({ client }) =>
+      client.query(
+        `INSERT INTO cards (org_id, project_id, number, type, title, position, create_key, create_hash)
+         VALUES ($1, $2, 9, 'build', 'x', 1, 'k', sha256('x'))`,
+        [org, theirs.id],
+      ),
+    );
+  await expect(insertCard(orgId)).rejects.toThrow("foreign key");
+  await expect(insertCard(otherOrg)).rejects.toThrow("row-level security");
+  await expect(
+    inOrg(({ client }) =>
+      client.query("INSERT INTO projects (org_id, name, key) VALUES ($1, 'x', 'XX')", [otherOrg]),
+    ),
+  ).rejects.toThrow("row-level security");
+  const seen = await inOrg(({ client }) => client.query("SELECT 1 FROM projects"));
+  expect(seen.rowCount).toBe(0);
+});
