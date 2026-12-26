@@ -91,7 +91,8 @@ test("เปิดการ์ดด้วยลิงก์ ปิดแล้�
     expect(await page.evaluate("scrollY")).toBe(scrolled);
   }
 
-  await page.goto(`${boardUrl}/c/2`);
+  // ลิงก์ที่มี / ท้ายก็เปิดและปิดได้
+  await page.goto(`${boardUrl}/c/2/`);
   await expect(panel(page).getByRole("heading", { name: "การ์ด 2" })).toBeVisible();
   await inPanel(page, "ปิด").click();
   await expect(page).toHaveURL(boardUrl);
@@ -573,7 +574,7 @@ test("สั่งย้ายต่อกันก่อนคำตอบแ�
   // ย้ายช่องแล้วจัดลำดับทันที การ์ดต้องไม่ย้อนกลับช่องเดิม
   await moveTo(page, "กำลังทำ");
   await moveTo(page, "ท้ายช่อง");
-  await expect(status(page)).toHaveText("เปลี่ยนลำดับแล้ว");
+  await expect(status(page)).toContainText("การ์ดอยู่ตำแหน่งนั้นแล้ว");
   await expect(panel(page).getByText("สถานะ กำลังทำ")).toBeVisible();
 });
 
@@ -599,6 +600,27 @@ test("งานย่อยที่พิมพ์ค้างไว้ ถา�
   await expect(panel(page).getByRole("alert")).toContainText("ยังไม่ได้บันทึกที่พิมพ์ไว้");
   await inPanel(page, "กลับไปแก้ต่อ").click();
   await expect(text).toBeFocused();
+
+  // เพิ่มไปแล้ว คำถามเดิมต้องไม่โผล่ตอนพิมพ์ข้อใหม่
+  await page.keyboard.press("Escape");
+  await inPanel(page, "เพิ่มงานย่อย").click();
+  await expect(text).toHaveValue("");
+  await text.fill("ข้อใหม่");
+  await expect(panel(page).getByRole("alert")).toHaveCount(0);
+
+  // คนอื่นย้ายการ์ดไปเสร็จ เพิ่มไม่ได้แล้วแต่ข้อความยังอยู่
+  await queryE2eDatabase("UPDATE cards SET status = 'done', done_at = now() WHERE org_id = $1", [
+    orgIdOf(page),
+  ]);
+  await returnToTab(page);
+  await expect(text).toHaveAttribute("readonly");
+  await expect(text).toHaveValue("ข้อใหม่");
+  await queryE2eDatabase("UPDATE cards SET status = 'todo', done_at = NULL WHERE org_id = $1", [
+    orgIdOf(page),
+  ]);
+  await returnToTab(page);
+  await expect(text).not.toHaveAttribute("readonly");
+  await text.fill("พิมพ์ค้างไว้");
   await queryE2eDatabase("UPDATE cards SET deleted_at = now() WHERE org_id = $1", [orgIdOf(page)]);
   await inPanel(page, "เพิ่มงานย่อย").click();
   await expect(panel(page).getByRole("heading", { name: "ไม่พบการ์ดนี้" })).toBeVisible();
@@ -640,3 +662,12 @@ for (const name of ["ลบการ์ด", "ย้าย", "กู้คืน
     await expect(page.getByText("ความลับของทีม")).toHaveCount(0);
   });
 }
+
+test("อ่านการ์ดไม่สำเร็จ บอกเหตุผล แล้วหายเมื่ออ่านได้", async ({ page, user }) => {
+  await openNewCard(user);
+  await page.route("**/cards/1", (route) => route.abort(), { times: 1 });
+  await returnToTab(page);
+  await expect(panel(page).getByRole("alert")).toContainText("ลองใหม่");
+  await returnToTab(page);
+  await expect(panel(page).getByRole("alert")).toHaveCount(0);
+});

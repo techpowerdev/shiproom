@@ -93,6 +93,11 @@ export function CardPanel(props: CardPanelProps) {
     };
   }, [read, cards]);
 
+  // บันทึกหรือลบข้อความเองแล้ว คำถามเดิมต้องไม่กลับมาเมื่อพิมพ์ใหม่
+  useEffect(() => {
+    if (!isDirty) setIsAskingToDiscard(false);
+  }, [isDirty]);
+
   const wasEditing = useRef(false);
   useEffect(() => {
     // ฟอร์มหายไปแล้ว ปุ่มที่เปิดฟอร์มจึงกลับมา
@@ -242,14 +247,19 @@ export function CardPanel(props: CardPanelProps) {
         (from) => describeMove(from, target.status, left),
       );
     }
-    void run(async (commands) => {
-      const board = await getBoard(orgId, project.id, 1);
-      const placed = board.cards.find((candidate) => candidate.number === number);
-      if (!placed) return getCard(orgId, project.id, no);
-      const before = placeBefore(target.step, placed, board.cards);
-      if (before === undefined) return merge([placed]);
-      return merge(await commands.move([number], placed.status, before));
-    }, "เปลี่ยนลำดับแล้ว");
+    let isMoved = false;
+    void run(
+      async (commands) => {
+        const board = await getBoard(orgId, project.id, 1);
+        const placed = board.cards.find((candidate) => candidate.number === number);
+        if (!placed) return getCard(orgId, project.id, no);
+        const before = placeBefore(target.step, placed, board.cards);
+        if (before === undefined) return merge([placed]);
+        isMoved = true;
+        return merge(await commands.move([number], placed.status, before));
+      },
+      () => (isMoved ? "เปลี่ยนลำดับแล้ว" : "การ์ดอยู่ตำแหน่งนั้นแล้ว หรือเพิ่งถูกย้ายไปช่องอื่น"),
+    );
   };
   const assign = async (user: string) => {
     setNewAssignee(user);
