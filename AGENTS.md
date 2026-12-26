@@ -1,8 +1,6 @@
 # กติกาสำหรับ AI Coding Agent
 
-โปรเจกต์: ShipRoom | Stack: TypeScript, React + Vite, Node + Hono, Postgres (ข้อเสนอ ดู [ADR-0001](docs/architecture/adr/0001-tech-stack.md))
-
-**ตอนนี้ห้ามเขียนโค้ดทุกระดับความเสี่ยง จนกว่าเจ้าของโปรเจกต์จะอนุมัติเอกสารชุดนี้** เมื่ออนุมัติแล้ว ให้ลบบรรทัดนี้และใช้ตารางระดับความเสี่ยงด้านล่าง
+โปรเจกต์: ShipRoom | Stack: TypeScript, React + Vite, Node + Hono, Postgres (ดู [ADR-0001](docs/architecture/adr/0001-tech-stack.md))
 
 ตอบ เขียนเอกสาร และเขียนคอมเมนต์เป็นภาษาไทย ชื่อในโค้ดเป็นภาษาอังกฤษ
 
@@ -28,17 +26,16 @@
 
 ## คำสั่ง
 
-ชื่อคำสั่งที่จะใช้ **ยังรันไม่ได้จนกว่า M0 จะเสร็จ**
-
 | ทำอะไร | คำสั่ง |
 |---|---|
 | ติดตั้ง | `npm ci` |
+| เตรียมฐานข้อมูลในเครื่อง | `npm run db:local` |
 | รัน | `npm run dev` |
 | ทดสอบทั้งหมด | `npm test` |
 | ทดสอบไฟล์เดียว | `npm test -- <path>` |
 | ทดสอบเส้นทางหลัก | `npm run test:e2e` |
-| ตรวจรูปแบบโค้ดและชนิดข้อมูล | `npm run check` |
-| ตรวจลิงก์และไฟล์ลับ (รันได้แล้ว) | `python3 scripts/check_repo.py` |
+| ตรวจรูปแบบโค้ดและชนิดข้อมูล | `npm run check` (แก้รูปแบบด้วย `npm run format`) |
+| ตรวจลิงก์และไฟล์ลับ | `python3 scripts/check_repo.py` |
 | Build | `npm run build` |
 
 ## ขอบเขตสถาปัตยกรรม

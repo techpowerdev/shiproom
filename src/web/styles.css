@@ -1,0 +1,33 @@
+/* ค่าสีมาจาก docs/design/DESIGN-SYSTEM.md เพิ่มเมื่อมีหน้าที่ใช้ */
+:root {
+  color-scheme: light dark;
+  --color-bg: light-dark(#ffffff, #121317);
+  --color-text: light-dark(#14161c, #eeeff3);
+  --color-text-muted: light-dark(#595e6b, #a6aab7);
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font:
+    16px / 1.5 Anuphan,
+    "Noto Sans Thai",
+    system-ui,
+    sans-serif;
+}
+
+main {
+  padding: 24px 16px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+p {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+}

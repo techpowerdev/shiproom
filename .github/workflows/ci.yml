@@ -18,26 +18,32 @@ jobs:
         with: { persist-credentials: false }
       - run: python3 scripts/check_repo.py
       - run: python3 -m unittest discover -s scripts
-  # เปิดสองงานด้านล่างตอน M0 เมื่อมี package.json, .nvmrc และคำสั่งใน AGENTS.md แล้ว
-  # test:
-  #   runs-on: ubuntu-24.04
-  #   timeout-minutes: 10
-  #   services:
-  #     postgres:
-  #       image: postgres:17
-  #       env: { POSTGRES_PASSWORD: test }
-  #       ports: ["5432:5432"]
-  #       options: --health-cmd pg_isready --health-interval 5s --health-retries 10
-  #   steps:
-  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #       with: { persist-credentials: false }
-  #     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-  #       with: { node-version-file: .nvmrc, cache: npm }
-  #     - run: npm ci
-  #     - run: npm run check
-  #     - run: npm test
-  #     - run: npm run build
-  # e2e:
-  #   เหมือน test แล้วเพิ่ม
-  #     - run: npx playwright install --with-deps --only-shell chromium
-  #     - run: npm run test:e2e
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:e2e
