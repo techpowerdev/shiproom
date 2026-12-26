@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
 import { joinOrg, newInvite, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
+import { newAgent } from "../support/agents.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
 import { findOrgLeaks, listEndpoints, takesOrg } from "../support/org-leaks.ts";
@@ -44,7 +45,14 @@ test("สมาชิกของ A เข้าถึงองค์กร B �
   const invite = await newInvite(pool, userB, orgB, "waiting-for-b@example.com");
   const project = await newProject(pool, userB, orgB, "BBB");
   await addCard(pool, userB, orgB, project.id);
-  const ids = { user: member.id, invite: invite.id, project: project.id, no: "1" };
+  const agent = await newAgent(pool, userB, orgB, project.id);
+  const ids = {
+    user: member.id,
+    invite: invite.id,
+    project: project.id,
+    no: "1",
+    agent: agent.id,
+  };
   expect(await probe(app, ids)).toEqual([]);
 });
 
@@ -56,10 +64,14 @@ test("endpoint ที่ไม่มีพารามิเตอร์มี�
   expect(others.sort()).toEqual([
     // middleware และคำตอบ 404 ของ /api/*
     "ALL /*",
+    "ALL /.well-known/*",
     "ALL /api/*",
     "ALL /api/v1/*",
     "ALL /api/v1/auth/google/*",
     "ALL /assets/*",
+    // องค์กรมาจาก token เท่านั้น เทสต์อยู่ที่ tests/server/mcp.test.ts
+    "ALL /mcp",
+    "ALL /mcp/*",
     "GET /*",
     "GET /api/v1/auth/google",
     "GET /api/v1/auth/google/callback",
@@ -70,6 +82,7 @@ test("endpoint ที่ไม่มีพารามิเตอร์มี�
     "POST /api/v1/invites/accept",
     "POST /api/v1/invites/read",
     "POST /api/v1/orgs",
+    "POST /mcp",
   ]);
 });
 

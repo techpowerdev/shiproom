@@ -12,6 +12,7 @@ import { createApi } from "./api.ts";
 import { clientIp } from "./client-ip.ts";
 import type { Config } from "./config.ts";
 import { ApiError, errorResponse } from "./errors.ts";
+import { mcpRoutes } from "./mcp.ts";
 import { rejectCrossSite, securityHeaders } from "./request-guards.ts";
 import type { AppEnv } from "./types.ts";
 
@@ -33,21 +34,25 @@ export function createApp({ config, pool, webRoot }: AppDependencies) {
   // ห้ามแตะฐานข้อมูลที่นี่ ไม่อย่างนั้นการตรวจสุขภาพจะปลุกฐานข้อมูลตลอด (ADR-0004)
   app.get("/healthz", (c) => c.json({ status: "ok" }));
 
+  const limitBody = bodyLimit({
+    maxSize: MAX_BODY_BYTES,
+    onError: () => {
+      throw new ApiError("VALIDATION_FAILED", "ข้อมูลที่ส่งมาใหญ่เกินไป");
+    },
+  });
+  app.route("/mcp", mcpRoutes({ config, pool, limitBody }));
+
   app.use(rejectCrossSite(config.appUrl));
-  app.use(
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: () => {
-        throw new ApiError("VALIDATION_FAILED", "ข้อมูลที่ส่งมาใหญ่เกินไป");
-      },
-    }),
-  );
+  app.use(limitBody);
   app.use("/api/*", async (c, next) => {
     c.set("clientIp", clientIp(c, config.clientIpHeader));
     await next();
   });
   app.route("/api/v1", createApi({ config, pool }));
   app.all("/api/*", (c) => errorResponse(c, "NOT_FOUND", NOT_FOUND_MESSAGE));
+
+  // โปรแกรมที่ต่อ /mcp โดยไม่มี token มาหาข้อมูล OAuth ที่นี่ ต้องไม่ได้หน้าเว็บ
+  app.all("/.well-known/*", (c) => errorResponse(c, "NOT_FOUND", NOT_FOUND_MESSAGE));
 
   app.use(
     "/assets/*",

@@ -56,13 +56,56 @@ REVOKE shiproom_migrate FROM CURRENT_USER;
 COMMIT;
 ```
 
+Token ของ agent ไม่ได้ผูกกับ session ถ้าคนนั้นเป็นเจ้าขององค์กร คนที่ได้คุกกี้ไปอาจออก token ไว้แล้ว **หลังลบ session แล้ว** ให้ล้าง token ขององค์กรที่คนนั้นเป็นเจ้าของด้วยชุดนี้ แล้วให้เจ้าของออก token ใหม่ให้ agent ทุกตัว
+
+```sql
+BEGIN;
+GRANT shiproom_migrate TO CURRENT_USER;
+SET LOCAL ROLE shiproom_migrate;
+DELETE FROM public.agent_tokens
+WHERE org_id IN (
+  SELECT m.org_id FROM public.memberships m JOIN public.users u ON u.id = m.user_id
+  WHERE m.role = 'owner' AND lower(u.email) = lower('someone@example.com')
+);
+RESET ROLE;
+REVOKE shiproom_migrate FROM CURRENT_USER;
+COMMIT;
+```
+
+ถ้ายกเลิก session ของทุกคน ให้ล้าง token ทั้งหมดด้วยชุดใน[ย้อนเวลาใน Neon](#ย้อนเวลาใน-neon) แทน ซึ่งล้างคำเชิญที่ค้างอยู่ด้วย
+
 ถ้าสงสัยว่าบัญชี Google ถูกยึด การยกเลิก session ไม่พอ เพราะคนที่ยึดล็อกอินใหม่ได้ ต้องกู้บัญชี Google ก่อน
 
 ## กู้ข้อมูล
 
 ไฟล์สำรองอยู่ใน bucket ของ Cloudflare R2 ใต้ `daily/` ชื่อเป็นเวลา UTC เก็บ 30 วัน คำสั่งนี้กู้ลงฐานข้อมูลเปล่าเท่านั้น ไม่ทับของที่ใช้อยู่
 
-ถ้าเสียหายไม่เกิน 6 ชั่วโมง ให้ลองย้อนเวลาใน Neon ก่อน เพราะเร็วกว่าและข้อมูลหายน้อยกว่า
+ถ้าเสียหายไม่เกิน 6 ชั่วโมง ให้ลอง[ย้อนเวลาใน Neon](#ย้อนเวลาใน-neon) ก่อน เพราะเร็วกว่าและข้อมูลหายน้อยกว่า
+
+### ย้อนเวลาใน Neon
+
+การย้อนเวลาคืนทั้งฐานข้อมูล รวม session คำเชิญ และ token ของ agent ตามเวลานั้น จึงต้องล้างก่อนเปิดให้ใช้
+
+1. หยุดเว็บใน Render (Suspend) เพื่อไม่ให้มีใครใช้ระหว่างนี้
+2. ย้อนเวลาในหน้า Neon
+3. เปิด SQL Editor ตรวจว่าเลือกฐานข้อมูลถูกตัว แล้วรันทั้งชุด
+
+   ```sql
+   BEGIN;
+   GRANT shiproom_migrate TO CURRENT_USER;
+   SET LOCAL ROLE shiproom_migrate;
+   DELETE FROM public.sessions;
+   DELETE FROM public.invites;
+   DELETE FROM public.agent_tokens;
+   RESET ROLE;
+   REVOKE shiproom_migrate FROM CURRENT_USER;
+   COMMIT;
+   ```
+
+4. ตรวจรายชื่อสมาชิกและ agent แล้วลบซ้ำคนหรือ agent ที่เอาออกไปหลังเวลานั้น โดยเปิดเว็บใน Render อีกครั้ง (Resume) แล้วทำในหน้าเว็บทันที
+5. ทุกคนต้องล็อกอินใหม่ คำเชิญที่ค้างอยู่ต้องส่งใหม่ และ agent ทุกตัวต้องออก token ใหม่แล้วต่อใหม่
+
+### กู้จากไฟล์สำรอง
 
 ต้องมีในเครื่อง: repo นี้ที่รัน `npm ci` แล้ว, Docker, [`age`](https://github.com/FiloSottile/age#installation) และไฟล์กุญแจถอดรหัส บน Windows ให้ทำใน WSL
 
@@ -76,7 +119,7 @@ COMMIT;
    ```
 
    ต้องเห็น "จำนวนแถวตรงกับตอนสำรอง" ถ้าไม่เห็น ห้ามใช้ฐานข้อมูลนี้ ให้ลบแล้วเริ่มข้อ 3 ใหม่
-5. **ก่อนเปิดให้คนใช้:** สิ่งที่ถูกลบหรือเอาออกหลังเวลาของสำเนาจะกลับมา ให้ตรวจรายชื่อสมาชิกและลบซ้ำ session และคำเชิญเก่าใช้ไม่ได้แล้ว ทุกคนต้องล็อกอินใหม่
+5. **ก่อนเปิดให้คนใช้:** สิ่งที่ถูกลบหรือเอาออกหลังเวลาของสำเนาจะกลับมา ให้ตรวจรายชื่อสมาชิกและ agent แล้วลบซ้ำ session คำเชิญ และ token ของ agent ที่ออกไว้เดิมใช้ไม่ได้แล้ว ทุกคนต้องล็อกอินใหม่ และ agent ทุกตัวต้องออก token ใหม่
 6. เปลี่ยน `DATABASE_URL` และ `MIGRATION_DATABASE_URL` ใน Render และ `BACKUP_DATABASE_URL` ใน GitHub เป็นฐานข้อมูลใหม่ แล้ว deploy ซึ่งจะรัน migration ที่ใหม่กว่าสำเนาให้เอง
 7. ลบ `RESTORE_DATABASE_URL` จาก `.env` ถ้าเครื่องดับหรือโปรแกรมถูกบังคับปิดระหว่างกู้ ให้ลบโฟลเดอร์ `shiproom-backup-*` ในโฟลเดอร์ชั่วคราวของเครื่องด้วย เพราะมีข้อมูลที่ถอดรหัสแล้ว
 

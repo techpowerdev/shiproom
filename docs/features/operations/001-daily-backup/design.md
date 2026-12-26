@@ -8,7 +8,7 @@ Workflow `backup.yml` ของ GitHub Actions รันสคริปต์ใ
 
 1. ตรวจค่าที่ต้องตั้ง การเชื่อมต่อนอกเครื่องใช้ `verify-full` เสมอ ไม่ว่าที่อยู่เขียน `sslmode` ว่าอะไร
 2. เปิด transaction แบบ `REPEATABLE READ` อ่านอย่างเดียว เรียก `pg_export_snapshot()` แล้วนับแถวทุกตาราง
-3. `pg_dump -Fc --snapshot=...` จาก snapshot เดียวกัน โดยใส่ `--exclude-table-data` ให้ `sessions` และ `invites` จำนวนแถวจึงเทียบกันได้แม้มีคนใช้ระบบอยู่ (AC-2)
+3. `pg_dump -Fc --snapshot=...` จาก snapshot เดียวกัน โดยใส่ `--exclude-table-data` ให้ `sessions`, `invites` และ `agent_tokens` จำนวนแถวจึงเทียบกันได้แม้มีคนใช้ระบบอยู่ (AC-2)
 4. กู้ลง Postgres ว่างที่สคริปต์เปิดเองในเครื่องของงานด้วยโค้ดเดียวกับคำสั่งกู้จริง แล้วเทียบจำนวนแถว บอกแค่ว่าตรงหรือไม่ (AC-3)
 5. รวมไฟล์สำรองกับ `manifest.json` (จำนวนแถว เวลา commit) แล้วเข้ารหัสด้วย [`age`](https://github.com/FiloSottile/age)
 6. ส่งขึ้นที่เก็บด้วย `If-None-Match: *` ชื่อ `daily/<YYYY-MM-DDTHHMMSSZ>.tar.age` ถ้าส่งซ้ำแล้วได้ `412` ให้เทียบ SHA-256 ของไฟล์ที่มีอยู่ แล้วพิมพ์ชื่อไฟล์ SHA-256 และกุญแจสาธารณะที่ใช้ลง log

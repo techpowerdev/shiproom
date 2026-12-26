@@ -104,6 +104,15 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(self.check_workflow("x.yaml", "on: pull_request_target\n"), 1)
         self.assertEqual(self.check_workflow("x.yaml", "on:\n  workflow_run:\n"), 1)
 
+    def test_agent_token_is_secret(self):
+        page = self.root / "notes.txt"
+        page.write_text("Bearer shiproom_agent_" + "a-_9" * 10 + "xyz", encoding="utf-8")
+        problems = check_files([page])
+        self.assertEqual(len(problems), 1)
+        self.assertNotIn("a-_9", problems[0])
+        page.write_text("shiproom_agent_<token>", encoding="utf-8")
+        self.assertEqual(check_files([page]), [])
+
     def test_backup_files_are_secret(self):
         self.assertEqual(len(check_files([Path("a.tar.age"), Path("b.dump"), Path("c.key")])), 3)
 

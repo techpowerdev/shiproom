@@ -36,6 +36,22 @@ test("AC-5 ทุกตารางเปิด RLS ยกเว้นตาร�
   }
 });
 
+test("แอปแตะตาราง agent และ token ตรงไม่ได้ (agent-mcp/001 AC-6)", async () => {
+  for (const table of ["agents", "agent_tokens"]) {
+    for (const sql of [
+      `SELECT * FROM ${table}`,
+      `UPDATE ${table} SET created_at = now()`,
+      `INSERT INTO ${table} DEFAULT VALUES`,
+      `DELETE FROM ${table}`,
+    ]) {
+      await expect(app.query(sql), sql).rejects.toThrow("permission denied");
+    }
+  }
+  await expect(app.query("SELECT lock_project_as_owner(NULL, NULL, NULL)")).rejects.toThrow(
+    "permission denied",
+  );
+});
+
 test("AC-5 ทุกตารางที่เปิด RLS มีกฎเทียบองค์กรข้อเดียว ทั้งการอ่านและเขียน", async () => {
   const { rows } = await owner.query(
     `SELECT c.relname, p.permissive, p.cmd, p.qual, p.with_check
