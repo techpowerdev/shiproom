@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { INVITE_PATH, pathWithoutOrg } from "../domain/invites.ts";
 import { safeNextPath } from "../domain/next-path.ts";
 import { describeError, getMe, type Me, RequestError } from "./api.ts";
 import { ErrorPanel, Loading, NotFound } from "./components/status.tsx";
 import { TopBar } from "./components/top-bar.tsx";
 import { readDraft, readLastOrg } from "./local-state.ts";
+import { InvitePage } from "./pages/invite-page.tsx";
+import { MembersPage } from "./pages/members-page.tsx";
 import { OrgPage } from "./pages/org-page.tsx";
 import { SignInPage } from "./pages/sign-in-page.tsx";
 import { WelcomePage } from "./pages/welcome-page.tsx";
@@ -74,9 +77,14 @@ export function App() {
   if (url.pathname === "/welcome") {
     return <WelcomePage me={me} reload={load} onSignedOut={markSignedOut} />;
   }
-  const orgId = url.pathname.match(/^\/o\/([^/]+)\/?$/)?.[1];
-  if (orgId)
-    return <OrgPage key={orgId} me={me} orgId={orgId} reload={load} onSignedOut={markSignedOut} />;
+  if (url.pathname === INVITE_PATH) {
+    return <InvitePage me={me} reload={load} onSignedOut={markSignedOut} />;
+  }
+  const [, orgId, isMembers] = url.pathname.match(/^\/o\/([^/]+)(\/members)?\/?$/) ?? [];
+  if (orgId) {
+    const Page = isMembers ? MembersPage : OrgPage;
+    return <Page key={orgId} me={me} orgId={orgId} reload={load} onSignedOut={markSignedOut} />;
+  }
   return (
     <>
       <TopBar me={me} />
@@ -101,7 +109,7 @@ function findRedirect(url: URL, me: Me | null): string | null {
   const isSignIn = url.pathname === "/sign-in";
   if (!me) {
     if (isSignIn) return null;
-    const next = url.pathname + url.search + url.hash;
+    const next = safeNextPath(url.pathname + url.search + url.hash, url);
     return next === "/" ? "/sign-in" : `/sign-in?${new URLSearchParams({ next })}`;
   }
   // ถ้าการล็อกอินซ้ำไม่สำเร็จ ต้องได้เห็นเหตุผลก่อน แม้ session เดิมยังใช้ได้
@@ -110,7 +118,10 @@ function findRedirect(url: URL, me: Me | null): string | null {
     const next = safeNextPath(url.searchParams.get("next") ?? undefined, url);
     return next.startsWith("/sign-in") ? "/" : next;
   }
-  if (me.orgs.length === 0) return url.pathname === "/welcome" ? null : "/welcome";
+  if (me.orgs.length === 0) {
+    const allowed = pathWithoutOrg(url.pathname);
+    return url.pathname === allowed ? null : allowed;
+  }
   if (url.pathname !== "/") return null;
   const lastOrgId = readLastOrg(me.user.id);
   const org = me.orgs.find(({ id }) => id === lastOrgId) ?? me.orgs[0];

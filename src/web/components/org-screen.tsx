@@ -1,0 +1,88 @@
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { describeError, type Me, RequestError } from "../api.ts";
+import { saveLastOrg } from "../local-state.ts";
+import { ErrorPanel, Loading, NotFound } from "./status.tsx";
+import { TopBar } from "./top-bar.tsx";
+
+export type OrgPageProps = {
+  me: Me;
+  orgId: string;
+  /** อ่านข้อมูลตัวเองใหม่ เมื่อรายชื่อองค์กรที่มีไม่ตรงกับเซิร์ฟเวอร์แล้ว */
+  reload: () => Promise<void>;
+  onSignedOut: () => void;
+};
+
+type OrgScreenProps<Data> = OrgPageProps & {
+  /** ต้องเป็นฟังก์ชันตัวเดิมทุกครั้งที่ render */
+  load: (orgId: string) => Promise<Data>;
+  /** refresh อ่านข้อมูลใหม่โดยไม่ล้างหน้าที่แสดงอยู่ */
+  children: (data: Data, refresh: () => Promise<void>) => ReactNode;
+};
+type State<Data> = { data?: Data; error?: unknown };
+
+/** โครงของทุกหน้าในองค์กร ใช้ key ที่ต่างกันต่อองค์กรเสมอ เพื่อไม่ให้ข้อมูลเดิมค้างตอนสลับ */
+export function OrgScreen<Data>(props: OrgScreenProps<Data>) {
+  const { me, orgId, reload, onSignedOut, load, children } = props;
+  const [{ data, error }, setState] = useState<State<Data>>({});
+  const latestRequest = useRef(0);
+  const userId = me.user.id;
+  const isListed = me.orgs.some(({ id }) => id === orgId);
+
+  const refresh = useCallback(async () => {
+    const request = ++latestRequest.current;
+    const isCurrent = () => request === latestRequest.current;
+    try {
+      const loaded = await load(orgId);
+      if (!isCurrent()) return;
+      saveLastOrg(userId, orgId);
+      setState({ data: loaded });
+    } catch (failure) {
+      if (!isCurrent()) return;
+      const status = failure instanceof RequestError ? failure.status : undefined;
+      if (status === 401) return onSignedOut();
+      // เข้าไม่ได้แล้วต้องไม่เหลือข้อมูลเดิมบนจอ นอกนั้นเก็บไว้ให้ใช้ต่อ
+      const hasLostAccess = status === 404 || !isListed;
+      setState((shown) => ({ data: hasLostAccess ? undefined : shown.data, error: failure }));
+      if (status === 404 && isListed) void reload();
+    }
+  }, [orgId, userId, isListed, load, reload, onSignedOut]);
+
+  useEffect(() => {
+    void refresh();
+    return () => {
+      latestRequest.current++;
+    };
+  }, [refresh]);
+
+  const retry = () => {
+    setState(({ data: shown }) => ({ data: shown }));
+    void refresh();
+  };
+
+  return (
+    <>
+      <TopBar me={me} currentOrgId={orgId} />
+      <main>
+        {data !== undefined ? (
+          <>
+            {error !== undefined && (
+              <div role="alert" className="notice">
+                <p>ข้อมูลด้านล่างอาจไม่ใช่ล่าสุด {describeError(error)}</p>
+                <button type="button" className="button" onClick={retry}>
+                  อ่านใหม่
+                </button>
+              </div>
+            )}
+            {children(data, refresh)}
+          </>
+        ) : error instanceof RequestError && error.status === 404 ? (
+          <NotFound title="ไม่พบองค์กรนี้" />
+        ) : error ? (
+          <ErrorPanel message={describeError(error)} onRetry={retry} />
+        ) : (
+          <Loading />
+        )}
+      </main>
+    </>
+  );
+}

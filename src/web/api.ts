@@ -8,6 +8,12 @@ export type Me = {
 };
 export type Org = { id: string; name: string; time_zone: string; role: Role };
 export type OrgRef = { id: string; name: string };
+export type Member = { id: string; name: string; email: string; role: Role };
+export type Invite = { id: string; email: string; expires_at: string };
+export type CreatedInvite = { invite: Invite; url: string };
+export type OpenedInvite = { status: "ok" | "joined"; org: OrgRef; invited_by: string | null };
+
+export const ROLE_NAMES: Record<Role, string> = { owner: "เจ้าของ", member: "สมาชิก" };
 
 /** status เป็น 0 เมื่อต่อเซิร์ฟเวอร์ไม่ได้ */
 export class RequestError extends Error {
@@ -34,13 +40,33 @@ export const getMe = () => send<Me>("/me");
 export const getOrg = (id: string) => send<Org>(`/orgs/${encodeURIComponent(id)}`);
 export const signOut = () => send<null>("/auth/sign-out", { method: "POST" });
 
-export function createOrg(name: string, createKey: string): Promise<{ org: OrgRef }> {
-  return send("/orgs", {
+function post<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T> {
+  return send(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": createKey },
-    body: JSON.stringify({ name }),
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
   });
 }
+
+export const createOrg = (name: string, createKey: string) =>
+  post<{ org: OrgRef }>("/orgs", { name }, { "Idempotency-Key": createKey });
+
+const orgPath = (orgId: string, rest: string) => `/orgs/${encodeURIComponent(orgId)}/${rest}`;
+
+export const getMembers = async (orgId: string) =>
+  (await send<{ members: Member[] }>(orgPath(orgId, "members"))).members;
+export const removeMember = (orgId: string, userId: string) =>
+  send<null>(orgPath(orgId, `members/${userId}`), { method: "DELETE" });
+
+export const getInvites = async (orgId: string) =>
+  (await send<{ invites: Invite[] }>(orgPath(orgId, "invites"))).invites;
+export const createInvite = (orgId: string, email: string) =>
+  post<CreatedInvite>(orgPath(orgId, "invites"), { email });
+export const cancelInvite = (orgId: string, inviteId: string) =>
+  send<null>(orgPath(orgId, `invites/${inviteId}`), { method: "DELETE" });
+
+export const readInvite = (token: string) => post<OpenedInvite>("/invites/read", { token });
+export const acceptInvite = (token: string) => post<{ org: OrgRef }>("/invites/accept", { token });
 
 /** ข้อความที่บอกว่าต้องทำอะไรต่อ สำหรับข้อผิดพลาดที่หน้าจอไม่ได้จัดการเอง */
 export function describeError(error: unknown): string {
