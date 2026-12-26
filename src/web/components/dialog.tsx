@@ -5,11 +5,17 @@ type DialogProps = {
   /** ระหว่างทำจะปิดไม่ได้ เพื่อให้เห็นผล */
   isBusy: boolean;
   onClose: () => void;
+  /** ผู้ใช้พยายามปิดระหว่างที่ปิดไม่ได้ */
+  onBlockedClose?: () => void;
+  /** แถวเหนือชื่อ */
+  lead?: ReactNode;
+  className?: string;
   children: ReactNode;
 };
 
 /** กล่องโต้ตอบ เปิดแล้ว focus อยู่ข้างใน ปิดแล้วกลับไปที่ปุ่มเดิม */
-export function Dialog({ title, isBusy, onClose, children }: DialogProps) {
+export function Dialog(props: DialogProps) {
+  const { title, isBusy, onClose, onBlockedClose, lead, className, children } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -23,10 +29,14 @@ export function Dialog({ title, isBusy, onClose, children }: DialogProps) {
   return (
     <dialog
       ref={ref}
+      className={className}
       aria-labelledby={titleId}
       onCancel={(event) => {
+        // เหตุการณ์ของกล่องที่ซ้อนอยู่ข้างในก็มาถึงที่นี่
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        if (!isBusy) onClose();
+        if (isBusy) onBlockedClose?.();
+        else onClose();
       }}
       onClose={(event) => {
         const dialog = event.currentTarget;
@@ -36,6 +46,7 @@ export function Dialog({ title, isBusy, onClose, children }: DialogProps) {
         else onClose();
       }}
     >
+      {lead}
       <h2 id={titleId}>{title}</h2>
       {children}
     </dialog>
