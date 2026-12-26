@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 import type pg from "pg";
+import { assignCards, NotAMemberError } from "../db/card-assignment.ts";
 import { deleteCard, restoreCard, updateCard } from "../db/card-edits.ts";
 import { BeforeNotFoundError, moveCards } from "../db/card-moves.ts";
 import {
@@ -37,7 +38,7 @@ export const CARDS_PER_PAGE = 50;
 const MAX_CARD_NUMBER = 2_147_483_647;
 const ACTIONS = "/:org/projects/:project/actions";
 
-type Work<T> = (context: ActorContext, project: Project) => Promise<T>;
+type Work<T> = (context: ActorContext & { hash: Buffer }, project: Project) => Promise<T>;
 
 /** การ์ดและงานย่อยของโปรเจกต์หนึ่ง ต่อจาก /orgs */
 export function cardRoutes({ pool }: { pool: pg.Pool }) {
@@ -45,11 +46,11 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
 
   // ตรวจองค์กรและโปรเจกต์ก่อนเสมอ คนนอกจึงได้ 404 แม้ข้อมูลที่ส่งมาผิดด้วย
   const inProject = <T>(c: Context<AppEnv>, work: Work<T>): Promise<T> => {
-    const { user } = c.get("session");
+    const { hash, user } = c.get("session");
     return withOrg(pool, c.req.param("org") ?? "", user.id, async (context) => {
       const project = await getProject(context, requireProjectId(c.req.param("project") ?? ""));
       try {
-        return await work({ ...context, actorName: user.name }, project);
+        return await work({ ...context, hash, actorName: user.name }, project);
       } catch (error) {
         throw toApiError(error, project);
       }
@@ -136,6 +137,17 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
       }
       if (typeof before === "number" && numbers.includes(before)) throw new BeforeNotFoundError();
       return moveCards(context, id, { numbers, to, before, openLimit: MAX_OPEN_CARDS });
+    });
+    return c.json({ cards });
+  });
+
+  routes.post(`${ACTIONS}/assign_cards`, async (c) => {
+    const body = await readFields(c);
+    const cards = await inProject(c, (context, { id }) => {
+      const numbers = requireCardNumbers(body.cards);
+      const { user } = body;
+      if (user !== null && (typeof user !== "string" || !isUuid(user))) throw new NotAMemberError();
+      return assignCards(context, id, { numbers, userId: user?.toLowerCase() ?? null });
     });
     return c.json({ cards });
   });
@@ -238,6 +250,9 @@ function toApiError(error: unknown, { key }: Project): unknown {
   }
   if (error instanceof BeforeNotFoundError) {
     return invalid("before", "จุดที่แทรกต้องเป็นการ์ดอื่นในช่องปลายทาง");
+  }
+  if (error instanceof NotAMemberError) {
+    return invalid("user", "มอบหมายได้เฉพาะสมาชิกปัจจุบันขององค์กร");
   }
   if (error instanceof OpenCardLimitError) {
     return new ApiError(

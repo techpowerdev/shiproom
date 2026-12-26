@@ -6,8 +6,8 @@ import {
   createInvite,
   listInvites,
   listMembers,
-  removeMember,
 } from "../db/invites.ts";
+import { MemberIsOwnerError, removeMember } from "../db/member-removal.ts";
 import { isUuid, type OrgContext, withOrg } from "../db/with-org.ts";
 import { inviteUrl, MAX_PENDING_INVITES, parseInviteEmail } from "../domain/invites.ts";
 import { readField } from "./body.ts";
@@ -31,13 +31,13 @@ export function memberRoutes({ config, pool }: { config: Config; pool: pg.Pool }
   routes.delete("/:org/members/:user", async (c) => {
     const { hash, user } = c.get("session");
     const targetId = c.req.param("user").toLowerCase();
-    const result = await withOrg(pool, c.req.param("org"), user.id, (context) => {
+    await withOrg(pool, c.req.param("org"), user.id, (context) => {
       if (targetId !== user.id) requireOwner(context);
-      return removeMember({ ...context, hash }, requireId(targetId));
+      return removeMember({ ...context, hash, actorName: user.name }, requireId(targetId));
+    }).catch((error: unknown) => {
+      if (!(error instanceof MemberIsOwnerError)) throw error;
+      throw new ApiError("CONFLICT", "เจ้าขององค์กรออกไม่ได้", [{ reason: "is_owner" }]);
     });
-    if (result === "is_owner") {
-      throw new ApiError("CONFLICT", "เจ้าขององค์กรออกไม่ได้", [{ reason: result }]);
-    }
     return c.body(null, 204);
   });
 

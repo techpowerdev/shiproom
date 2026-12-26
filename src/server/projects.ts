@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type pg from "pg";
 import { readBoardCards } from "../db/cards.ts";
+import { listMembers } from "../db/invites.ts";
 import { createProject, getProject, renameProject } from "../db/projects.ts";
 import { withOrg } from "../db/with-org.ts";
 import { MAX_PROJECTS_PER_ORG, parseProjectKey, parseProjectName } from "../domain/projects.ts";
@@ -52,11 +53,18 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
   });
 
   routes.get("/:org/projects/:project", async (c) => {
-    const { user } = c.get("session");
+    const { hash, user } = c.get("session");
     const board = await withOrg(pool, c.req.param("org"), user.id, async (context) => {
       const project = await getProject(context, requireProjectId(c.req.param("project")));
       const { cards, next, doneTotal } = await readBoardCards(context, project.id, CARDS_PER_PAGE);
-      return { project, cards, done: { total: doneTotal, next_cursor: writeCursor(next) } };
+      // บอร์ดใช้แค่ชื่อ จึงไม่ส่งอีเมลและบทบาทไปด้วย
+      const members = await listMembers({ ...context, hash });
+      return {
+        project,
+        members: members.map(({ id, name }) => ({ id, name })),
+        cards,
+        done: { total: doneTotal, next_cursor: writeCursor(next) },
+      };
     });
     return c.json(board);
   });

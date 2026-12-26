@@ -15,6 +15,8 @@ export type Card = {
   type: CardType;
   title: string;
   status: CardStatus;
+  /** ชื่ออยู่ในรายชื่อสมาชิกที่บอร์ดส่งไปด้วย */
+  assignee_id: string | null;
   subtasks: { total: number; done: number };
 };
 export type Subtask = { id: string; title: string; done: boolean };
@@ -49,7 +51,7 @@ export class OpenCardLimitError extends Error {
   }
 }
 
-const CARD = `c.number, c.type, c.title, c.status,
+const CARD = `c.number, c.type, c.title, c.status, c.assignee_user_id AS assignee_id,
   (SELECT json_build_object('total', count(*), 'done', count(s.done_at))
    FROM public.subtasks s
    WHERE s.org_id = c.org_id AND s.project_id = c.project_id AND s.card_id = c.id) AS subtasks`;
@@ -176,7 +178,8 @@ export async function readFullCard(
   number: number,
 ): Promise<FullCard> {
   const { rows } = await client.query<FullCard>(
-    `SELECT c.number, c.type, c.title, c.status, c.detail, c.version,
+    `SELECT c.number, c.type, c.title, c.status, c.assignee_user_id AS assignee_id,
+       c.detail, c.version,
        (SELECT coalesce(
           json_agg(json_build_object('id', s.id, 'title', s.title, 'done', s.done_at IS NOT NULL)
             ORDER BY s.position), '[]')
@@ -195,6 +198,7 @@ export type CardRow = {
   number: number;
   type: CardType;
   status: CardStatus;
+  assignee_id: string | null;
 };
 
 /** อ่านการ์ดที่จะแก้ ตามลำดับที่ส่ง ต้องเรียก lockProject ก่อน */
@@ -204,7 +208,7 @@ export async function findCards(
   numbers: number[],
 ): Promise<CardRow[]> {
   const { rows } = await client.query<CardRow>(
-    `SELECT id, number, type, status FROM public.cards
+    `SELECT id, number, type, status, assignee_user_id AS assignee_id FROM public.cards
      WHERE org_id = $1 AND project_id = $2 AND number = ANY ($3::integer[]) AND deleted_at IS NULL
      ORDER BY array_position($3::integer[], number)`,
     [orgId, projectId, numbers],

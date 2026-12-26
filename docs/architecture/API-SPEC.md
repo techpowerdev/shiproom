@@ -37,7 +37,7 @@
 | 422 | `RULE_REJECTED` | ผิดกติกา `details` มี `reason` และ `card` ของทุกใบที่ผิด และ `rule` เมื่อตรงกับ BR |
 | 429 | `RATE_LIMITED` | เรียกถี่เกินไป |
 | 500 | `INTERNAL` | ระบบผิดพลาด |
-| 503 | `BUSY` | รอคำสั่งอื่นในโปรเจกต์เดียวกันนานเกินไป ไม่มีอะไรเปลี่ยน ส่งใหม่ได้ตาม `Retry-After` |
+| 503 | `BUSY` | รอคำสั่งอื่นนานเกินไป ไม่มีอะไรเปลี่ยน ส่งใหม่ได้ตาม `Retry-After` |
 
 ใน MCP ข้อผิดพลาดเดียวกันคืนเป็นผลของเครื่องมือที่มี `isError` พร้อมข้อความเดียวกัน เพื่อให้ agent อ่านแล้วรู้ว่าต้องทำอะไรต่อ
 
@@ -54,14 +54,14 @@
 | POST | `/api/v1/orgs` | สร้างองค์กร | อีเมลที่อนุญาต | `accounts/001` |
 | GET | `/api/v1/orgs/:org` | ชื่อองค์กร บทบาทของตัวเอง และรายการโปรเจกต์ | สมาชิก | `accounts/001`, `board/001` |
 | GET | `/api/v1/orgs/:org/members` | รายชื่อสมาชิก | สมาชิก | `accounts/002` |
-| DELETE | `/api/v1/orgs/:org/members/:user` | เอาสมาชิกออก หรือออกเอง | เจ้าของ หรือตัวเอง | `accounts/002` |
+| DELETE | `/api/v1/orgs/:org/members/:user` | เอาสมาชิกออก หรือออกเอง การ์ดที่ถืออยู่จะไม่มีผู้รับผิดชอบ | เจ้าของ หรือตัวเอง | `accounts/002`, `board/002` |
 | GET | `/api/v1/orgs/:org/invites` | คำเชิญที่รออยู่ | เจ้าของ | `accounts/002` |
 | POST | `/api/v1/orgs/:org/invites` | สร้างลิงก์เชิญ คืนลิงก์ครั้งเดียว | เจ้าของ | `accounts/002` |
 | DELETE | `/api/v1/orgs/:org/invites/:invite` | ยกเลิกคำเชิญ | เจ้าของ | `accounts/002` |
 | POST | `/api/v1/invites/read` | ดูคำเชิญก่อนเข้าร่วม | ล็อกอินแล้ว | `accounts/002` |
 | POST | `/api/v1/invites/accept` | รับคำเชิญ | ล็อกอินแล้ว | `accounts/002` |
 | POST | `/api/v1/orgs/:org/projects` | สร้างโปรเจกต์ | เจ้าของ | `board/001` |
-| GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ด การ์ดที่ยังไม่เสร็จทุกใบ และที่เสร็จล่าสุด 50 ใบ | สมาชิก | `board/001`, `board/002` |
+| GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ด การ์ดที่ยังไม่เสร็จทุกใบ ที่เสร็จล่าสุด 50 ใบ และชื่อสมาชิก | สมาชิก | `board/001`, `board/002` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards` | การ์ดที่เสร็จ (`status=done`) หรือที่ลบและยังกู้คืนได้ (`deleted=true`) แบ่งหน้าด้วย `cursor` | สมาชิก | `board/002` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no` | การ์ดหนึ่งใบพร้อมรายละเอียดและงานย่อย | สมาชิก | `board/002` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no/events` | ประวัติการ์ด | สมาชิก | `board/003` |
@@ -77,7 +77,7 @@
 
 | กลุ่ม | คำสั่ง | สิทธิ์ | กติกา | สเปก |
 |---|---|---|---|---|
-| การ์ด | `create_card`, `update_card`, `delete_card`, `restore_card`, `move_cards` | สมาชิก | BR-08, BR-11 | `board/001`, `board/002` |
+| การ์ด | `create_card`, `update_card`, `delete_card`, `restore_card`, `move_cards`, `assign_cards` | สมาชิก | BR-08, BR-11 | `board/001`, `board/002` |
 | งานย่อย | `add_subtasks`, `remove_subtask`, `tick_subtask` | สมาชิก | BR-01, BR-02 | `board/002` |
 | QA | `add_qa_card`, `pass_qa`, `fail_qa` | สมาชิก | BR-03 ถึง BR-06 | `qa/001`, `qa/002` |
 | สปรินต์ | `create_sprint`, `update_sprint`, `delete_sprint`, `reorder_sprint`, `start_sprint`, `complete_sprint` | สมาชิก | BR-09, BR-10 | `sprints/001`, `sprints/002` |

@@ -71,7 +71,8 @@ export async function cancelInvite(caller: OrgCaller, inviteId: string): Promise
   );
 }
 
-export async function removeMember(
+/** ลบแค่ความเป็นสมาชิกและคำเชิญ ให้เรียกผ่าน member-removal.ts ซึ่งจัดการการ์ดของคนนั้นด้วย */
+export async function deleteMembership(
   caller: OrgCaller,
   userId: string,
 ): Promise<"removed" | "is_owner"> {
