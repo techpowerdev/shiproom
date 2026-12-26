@@ -414,3 +414,15 @@ test("เปลี่ยนบัญชีในอีกแท็บแล้�
   await expect(page.getByRole("button", { name: "บัญชี คนที่สอง" })).toBeVisible();
   await expect(page.getByText("ของคนแรก")).toBeHidden();
 });
+
+test("เปิดหน้าขององค์กรด้วย path ที่ลงท้ายด้วย / ได้", async ({ page, user }) => {
+  await user.signIn();
+  await user.createOrg("ทีมแมว");
+  const orgUrl = page.url();
+  await page.goto(`${orgUrl}/`);
+  await expect(page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
+  await page.goto(`${orgUrl}/members/`);
+  await expect(page.getByRole("heading", { name: "สมาชิก", exact: true })).toBeVisible();
+  await page.goto(`${orgUrl}/unknown`);
+  await expect(page.getByRole("heading", { name: "ไม่พบหน้านี้" })).toBeVisible();
+});

@@ -13,7 +13,7 @@ const orgRoutes: OrgRoute[] = [
 ];
 
 export function matchOrgRoute(pathname: string) {
-  const [, orgId, rest = ""] = pathname.match(/^\/o\/([^/]+)(\/.*?)?\/?$/) ?? [];
+  const [, orgId, rest = ""] = pathname.match(/^\/o\/([^/]+)(\/.+?)?\/?$/) ?? [];
   if (!orgId) return null;
   for (const { path, Page } of orgRoutes) {
     const match = rest.match(path);
