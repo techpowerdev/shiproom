@@ -8,7 +8,7 @@ export { expect };
 export const FAKE_GOOGLE_URL = "http://127.0.0.1:3101";
 export const ALLOWED_EMAIL = "owner@example.com";
 
-type Person = { email?: string; name?: string };
+type Person = { sub?: string; email?: string; name?: string };
 
 /** ผู้ใช้ใหม่ทุกเทสต์ ที่มี IP ของตัวเอง เทสต์จึงรันพร้อมกันได้โดยไม่แย่งโควตา */
 export class User {

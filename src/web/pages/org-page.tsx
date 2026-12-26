@@ -7,14 +7,21 @@ import { saveLastOrg } from "../local-state.ts";
 
 const ROLES = { owner: "เจ้าของ", member: "สมาชิก" };
 
-type OrgPageProps = { me: Me; orgId: string; onSignedOut: () => void };
+type OrgPageProps = {
+  me: Me;
+  orgId: string;
+  /** อ่านข้อมูลตัวเองใหม่ เมื่อรายชื่อองค์กรที่มีไม่ตรงกับเซิร์ฟเวอร์แล้ว */
+  reload: () => Promise<void>;
+  onSignedOut: () => void;
+};
 type State = { org?: Org; error?: unknown };
 
 /** ใช้ key={orgId} เสมอ เพื่อไม่ให้ข้อมูลขององค์กรก่อนหน้าค้างอยู่ตอนสลับ */
-export function OrgPage({ me, orgId, onSignedOut }: OrgPageProps) {
+export function OrgPage({ me, orgId, reload, onSignedOut }: OrgPageProps) {
   const [{ org, error }, setState] = useState<State>({});
   const [attempt, setAttempt] = useState(0);
   const userId = me.user.id;
+  const isListed = me.orgs.some(({ id }) => id === orgId);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt มีไว้สั่งให้อ่านใหม่
   useEffect(() => {
@@ -28,14 +35,16 @@ export function OrgPage({ me, orgId, onSignedOut }: OrgPageProps) {
       },
       (failure: unknown) => {
         if (!isCurrent) return;
-        if (failure instanceof RequestError && failure.status === 401) onSignedOut();
-        else setState({ error: failure });
+        const status = failure instanceof RequestError ? failure.status : undefined;
+        if (status === 401) return onSignedOut();
+        setState({ error: failure });
+        if (status === 404 && isListed) void reload();
       },
     );
     return () => {
       isCurrent = false;
     };
-  }, [orgId, userId, onSignedOut, attempt]);
+  }, [orgId, userId, isListed, reload, onSignedOut, attempt]);
 
   return (
     <>

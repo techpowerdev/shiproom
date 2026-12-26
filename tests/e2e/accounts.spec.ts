@@ -1,4 +1,5 @@
-import { expect, expectUsable, test } from "./fixtures.ts";
+import { randomUUID } from "node:crypto";
+import { expect, expectUsable, test, User } from "./fixtures.ts";
 
 test("เข้าสู่ระบบครั้งแรก สร้างองค์กร แล้วออกจากระบบ ด้วยคีย์บอร์ดอย่างเดียว (AC-2, AC-8)", async ({
   page,
@@ -136,7 +137,8 @@ test("องค์กรของคนอื่นและหน้าที�
 });
 
 test("ยกเลิกที่ Google เห็นเหตุผล แล้วลองใหม่กลับหน้าเดิม (AC-14)", async ({ page, user }) => {
-  await user.signIn();
+  const sub = randomUUID();
+  await user.signIn({ sub });
   await user.createOrg("ทีม");
   const orgUrl = page.url();
   await user.expireSession();
@@ -146,7 +148,9 @@ test("ยกเลิกที่ Google เห็นเหตุผล แล�
   await button.click();
   await expect(page.getByRole("alert")).toHaveText("ยังไม่ได้เข้าสู่ระบบ ลองใหม่ได้");
   await expectUsable(page);
-  expect(new URL(page.url()).searchParams.get("next")).toBe(new URL(orgUrl).pathname);
+  await user.chooseAtGoogle({ sub });
+  await button.click();
+  await expect(page).toHaveURL(orgUrl);
 });
 
 test("ล็อกอินซ้ำไม่สำเร็จ คนที่ล็อกอินอยู่ใช้งานต่อได้ (AC-14)", async ({ page, user }) => {
@@ -251,4 +255,126 @@ test("โหมดมืดยังอ่านได้", async ({ page, user 
   await expect(page.getByRole("heading", { name: "ตั้งชื่อองค์กร" })).toBeVisible();
   await page.getByRole("button", { name: /บัญชี/ }).click();
   await expectUsable(page);
+});
+
+test("เปลี่ยนบัญชีในอีกแท็บแล้ว แท็บเดิมไม่สร้างองค์กรให้ผิดคน (AC-12)", async ({ page, user }) => {
+  await user.signIn({ name: "คนแรก" });
+  await page.getByLabel("ชื่อองค์กร").fill("ของคนแรก");
+  const otherTab = new User(await page.context().newPage());
+  await user.expireSession();
+  await otherTab.signIn({ name: "คนที่สอง" });
+  await expect(otherTab.page).toHaveURL("/welcome");
+
+  await page.getByRole("button", { name: "สร้างองค์กร", exact: true }).click();
+  await expect(page.getByRole("button", { name: "บัญชี คนที่สอง" })).toBeVisible();
+  await expect(page.getByLabel("ชื่อองค์กร")).toHaveValue("");
+  await expect(page.getByRole("button", { name: /องค์กร/ })).toHaveCount(1);
+});
+
+test("กลับมาที่แท็บเดิมหลังออกจากระบบในอีกแท็บ ไม่เห็นข้อมูลของคนเดิม", async ({ page, user }) => {
+  await user.signIn();
+  await user.createOrg("ทีม");
+  await user.expireSession();
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(page.getByText("ทีม")).toBeHidden();
+});
+
+test("พิมพ์ต่อระหว่างรอผลไม่ทำให้ร่างเก่ากลับมา (AC-11)", async ({ page, user }) => {
+  await user.signIn();
+  await page.route("**/api/v1/me", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  const input = page.getByLabel("ชื่อองค์กร");
+  await input.fill("ทีม");
+  await input.press("Enter");
+  await input.pressSequentially("ก", { timeout: 200 }).catch(() => {});
+  await expect(page.getByRole("heading", { name: "ทีม" })).toBeVisible();
+  await page.goto("/welcome");
+  await expect(page.getByLabel("ชื่อองค์กร")).toHaveValue("");
+});
+
+test("ไปหน้าอื่นระหว่างรอสร้าง ไม่ถูกดึงกลับ", async ({ page, user }) => {
+  await user.signIn();
+  await user.createOrg("ทีมเดิม");
+  const original = page.url();
+  await page.goto("/welcome");
+  let finish = () => {};
+  const held = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route("**/api/v1/orgs", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByLabel("ชื่อองค์กร").fill("ทีมใหม่");
+  await page.getByRole("button", { name: "สร้างองค์กร", exact: true }).click();
+  await page.getByRole("link", { name: "กลับไปองค์กรของฉัน" }).click();
+  await expect(page.getByRole("heading", { name: "ทีมเดิม" })).toBeVisible();
+  finish();
+  await page.getByRole("button", { name: /สลับองค์กร/ }).click();
+  await expect(page.getByRole("link", { name: "ทีมใหม่" })).toBeVisible();
+  await expect(page).toHaveURL(original);
+});
+
+test("เมนูที่เปิดระหว่างโหลดไม่ปิดเอง และเลือกองค์กรเดิมแล้ว focus กลับที่ปุ่ม (AC-8)", async ({ page, user }) => {
+  await user.signIn();
+  await user.createOrg("ทีมหนึ่ง");
+  await page.goto("/welcome");
+  await user.createOrg("ทีมสอง");
+  const button = page.getByRole("button", { name: /สลับองค์กร/ });
+  let finish = () => {};
+  const held = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route("**/api/v1/orgs/*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await button.click();
+  await page.getByRole("link", { name: "ทีมหนึ่ง" }).click();
+  await expect(page.getByText("กำลังโหลด")).toBeVisible();
+  await button.click();
+  finish();
+  await expect(page.getByRole("heading", { name: "ทีมหนึ่ง" })).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+
+  await page.getByRole("link", { name: "ทีมหนึ่ง" }).click();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(button).toBeFocused();
+});
+
+test("เปิดหน้าล็อกอินทั้งที่ล็อกอินแล้ว ไปหน้าที่ตั้งใจไว้ (AC-1)", async ({ page, user }) => {
+  await user.signIn();
+  await user.createOrg("ทีมหนึ่ง");
+  const first = new URL(page.url()).pathname;
+  await page.goto("/welcome");
+  await user.createOrg("ทีมสอง");
+  await page.goto(`/sign-in?next=${first}`);
+  await expect(page).toHaveURL(first);
+  await page.goto("/sign-in?next=/sign-in");
+  await expect(page).toHaveURL(first);
+});
+
+test("องค์กรในรายชื่อที่เข้าไม่ได้แล้ว ไม่พาวนกลับมาที่เดิม (AC-13)", async ({ page, user }) => {
+  await user.signIn();
+  await user.createOrg("ทีม");
+  const url = page.url();
+  const gone = "11111111-1111-4111-8111-111111111111";
+  await page.route(
+    "**/api/v1/me",
+    async (route) => {
+      const response = await route.fetch();
+      const me = await response.json();
+      me.orgs = [{ id: gone, name: "ที่ออกมาแล้ว", role: "member" }];
+      await route.fulfill({ response, json: me });
+    },
+    { times: 1 },
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "ไม่พบองค์กรนี้" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "เลือกองค์กร" })).toBeVisible();
+  await page.getByRole("link", { name: "ไปองค์กรของฉัน" }).click();
+  await expect(page).toHaveURL(url);
 });

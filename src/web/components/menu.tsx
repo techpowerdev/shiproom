@@ -7,6 +7,7 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const openedAt = useRef("");
   const panelId = useId();
 
   useEffect(() => {
@@ -38,7 +39,10 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
         aria-label={name}
         aria-expanded={isOpen}
         aria-controls={isOpen ? panelId : undefined}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          openedAt.current = location.href;
+          setIsOpen(!isOpen);
+        }}
       >
         {label}
       </button>
@@ -48,7 +52,10 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
           id={panelId}
           className="menu-panel"
           onClick={(event) => {
-            if ((event.target as Element).closest("a")) setIsOpen(false);
+            if (!(event.target as Element).closest("a")) return;
+            setIsOpen(false);
+            // หน้าไม่เปลี่ยน จึงไม่มีหัวข้อใหม่มารับ focus
+            if (location.href === openedAt.current) button.current?.focus();
           }}
         >
           {children}

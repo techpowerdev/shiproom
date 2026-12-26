@@ -4,6 +4,9 @@ import type { Me } from "../api.ts";
 import { PageHeading } from "../components/page-heading.tsx";
 import { Link } from "../router.tsx";
 
+// ถ้าผู้ใช้กดหยุดโหลด ปุ่มต้องกลับมากดได้
+const LEAVING_MS = 10_000;
+
 // แสดงเฉพาะข้อความที่เตรียมไว้ ไม่แสดงข้อความจาก URL เพราะใครก็แต่งลิงก์ได้
 const FAILED = "เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง";
 const ERRORS = new Map([
@@ -33,7 +36,10 @@ export function SignInPage({ url, me }: { url: URL; me: Me | null }) {
         aria-disabled={isLeaving}
         onClick={(event) => {
           if (isLeaving) event.preventDefault();
+          // เปิดในแท็บใหม่ หน้านี้จึงไม่ได้ไปไหน
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           setIsLeaving(true);
+          setTimeout(() => setIsLeaving(false), LEAVING_MS);
         }}
       >
         {isLeaving ? "กำลังไปที่ Google" : "เข้าสู่ระบบด้วย Google"}

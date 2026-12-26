@@ -1,6 +1,6 @@
 import { type FormEvent, useRef, useState } from "react";
 import { MAX_CREATED_ORGS, parseOrgName } from "../../domain/organizations.ts";
-import { createOrg, describeError, type Me, type OrgRef, RequestError } from "../api.ts";
+import { createOrg, describeError, getMe, type Me, type OrgRef, RequestError } from "../api.ts";
 import { PageHeading } from "../components/page-heading.tsx";
 import { SignOutButton } from "../components/sign-out-button.tsx";
 import { TopBar } from "../components/top-bar.tsx";
@@ -59,6 +59,7 @@ function CreateOrgForm({ me, reload, onSignedOut }: WelcomePageProps) {
     () => readDraft(userId) ?? { userId, name: "", createKey: newKey() },
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [nameError, setNameError] = useState<string>();
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<OrgRef>();
   const input = useRef<HTMLInputElement>(null);
@@ -74,18 +75,22 @@ function CreateOrgForm({ me, reload, onSignedOut }: WelcomePageProps) {
     if (isSaving) return;
     const validName = parseOrgName(name);
     if (!validName) {
-      setError(name.trim() ? "ชื่อต้องไม่เกิน 80 ตัวอักษร และไม่มีอักขระพิเศษ" : "ใส่ชื่อองค์กร");
+      setNameError(name.trim() ? "ชื่อต้องไม่เกิน 80 ตัวอักษร และไม่มีอักขระพิเศษ" : "ใส่ชื่อองค์กร");
       input.current?.focus();
       return;
     }
     setIsSaving(true);
+    setNameError(undefined);
     setError(undefined);
     setCreated(undefined);
     try {
+      // อาจเปลี่ยนบัญชีในอีกแท็บไปแล้ว ถ้าส่งต่อ องค์กรนี้จะไปเป็นของอีกคน
+      if ((await getMe()).user.id !== userId) return location.reload();
       const { org } = await createOrg(validName, createKey);
       clearDraft();
       await reload();
-      navigate(`/o/${org.id}`, { replace: true });
+      // ระหว่างรอ ผู้ใช้อาจไปหน้าอื่นเองแล้ว
+      if (location.pathname === "/welcome") navigate(`/o/${org.id}`, { replace: true });
     } catch (failure) {
       setIsSaving(false);
       const status = failure instanceof RequestError ? failure.status : undefined;
@@ -112,20 +117,26 @@ function CreateOrgForm({ me, reload, onSignedOut }: WelcomePageProps) {
           ref={input}
           id="org-name"
           value={draft.name}
-          autoComplete="organization"
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? "org-name-error" : undefined}
+          autoComplete="off"
+          readOnly={isSaving}
+          aria-invalid={Boolean(nameError)}
+          aria-describedby={nameError ? "org-name-error" : undefined}
           onChange={(event) => update({ name: event.target.value })}
         />
-        {error && (
+        {nameError && (
           <p id="org-name-error" role="alert" className="error">
-            {error}
+            {nameError}
           </p>
         )}
         <button type="submit" className="button primary" disabled={isSaving}>
           {isSaving ? "กำลังสร้างองค์กร" : "สร้างองค์กร"}
         </button>
       </form>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       {created && (
         <div role="alert" className="notice">
           <p>

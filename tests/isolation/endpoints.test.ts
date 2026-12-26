@@ -5,40 +5,56 @@ import { createPool } from "../../src/db/pool.ts";
 import { newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
-import { findOrgLeaks, listEndpoints } from "../support/org-leaks.ts";
+import { findOrgLeaks, listEndpoints, takesOrg } from "../support/org-leaks.ts";
 
 const ORIGIN = "http://localhost:3000";
 const { appUrl, migrateUrl } = inject("database");
 const pool = createPool(appUrl);
 const owner = new pg.Pool({ connectionString: migrateUrl });
 const app = createTestApp({ pool });
-let memberUser: TestUser;
-let ownOrgId: string;
-let otherOrgId: string;
-let probe: (target: Pick<Hono, "routes" | "request">) => Promise<string[]>;
+let [userA, userB]: TestUser[] = [];
+let orgA: string;
+let orgB: string;
 
 beforeAll(async () => {
-  memberUser = await signIn(pool);
-  const otherUser = await signIn(pool);
-  ownOrgId = await newOrgId(pool, memberUser);
-  otherOrgId = await newOrgId(pool, otherUser, "ความลับของ B");
-  probe = (target) => {
-    const member = new Browser(target as typeof app, ORIGIN).as(memberUser);
-    return findOrgLeaks({ app: target, member, otherOrgId, owner });
-  };
+  userA = await signIn(pool);
+  userB = await signIn(pool);
+  orgA = await newOrgId(pool, userA);
+  orgB = await newOrgId(pool, userB, "ความลับของ B");
 });
 afterAll(() => Promise.all([pool.end(), owner.end()]));
+
+function probe(target: Pick<Hono, "routes" | "request">, ids: Record<string, string> = {}) {
+  const as = (user?: TestUser) => {
+    if (!user) throw new Error("ยังไม่มีผู้ใช้");
+    return new Browser(target as typeof app, ORIGIN).as(user);
+  };
+  return findOrgLeaks({
+    app: target,
+    outsider: as(userA),
+    outsiderOrgId: orgA,
+    insider: as(userB),
+    ids: { org: orgB, ...ids },
+    owner,
+  });
+}
 
 test("สมาชิกของ A เข้าถึงองค์กร B ไม่ได้ในทุก endpoint (AC-4)", async () => {
   expect(await probe(app)).toEqual([]);
 });
 
 // ถ้าเพิ่ม endpoint ที่รับรหัสขององค์กรทางอื่น เทสต์ข้างบนจะมองไม่เห็น จึงต้องตั้งใจเพิ่มชื่อที่นี่
-test("endpoint ที่ไม่มี :org มีเท่าที่ตั้งใจ (AC-4)", () => {
+test("endpoint ที่ไม่มีพารามิเตอร์มีเท่าที่ตั้งใจ (AC-4)", () => {
   const others = listEndpoints(app)
-    .map(({ method, path }) => `${method} ${path}`)
-    .filter((name) => !name.includes("/:org"));
+    .filter((route) => !takesOrg(route))
+    .map(({ method, path }) => `${method} ${path}`);
   expect(others.sort()).toEqual([
+    // middleware และคำตอบ 404 ของ /api/*
+    "ALL /*",
+    "ALL /api/*",
+    "ALL /api/v1/*",
+    "ALL /api/v1/auth/google/*",
+    "ALL /assets/*",
     "GET /*",
     "GET /api/v1/auth/google",
     "GET /api/v1/auth/google/callback",
@@ -50,11 +66,14 @@ test("endpoint ที่ไม่มี :org มีเท่าที่ตั�
   ]);
 });
 
-test.each<[string, (leaky: Hono) => void]>([
+const SECRET_CARD = "card-of-b";
+
+test.each<[string, string, (leaky: Hono) => void]>([
   [
     "คืนข้อมูลของ B",
+    "คนนอกไม่ได้ 404",
     (leaky) =>
-      leaky.get("/api/v1/orgs/:org/leak", async (c) => {
+      leaky.get("/orgs/:org/leak", async (c) => {
         const sql = "SELECT name FROM organizations WHERE id::text = $1";
         const { rows } = await owner.query(sql, [c.req.param("org")]);
         return rows[0] ? c.json(rows[0]) : c.json({}, 404);
@@ -62,31 +81,62 @@ test.each<[string, (leaky: Hono) => void]>([
   ],
   [
     "ตอบ 404 แต่แก้ข้อมูลไปแล้ว",
+    "ข้อมูลเปลี่ยน",
     (leaky) =>
-      leaky.post("/api/v1/orgs/:org/leak", async (c) => {
+      leaky.post("/orgs/:org/leak", async (c) => {
         const sql = "UPDATE organizations SET name = name || '!' WHERE id::text = $1";
         await owner.query(sql, [c.req.param("org")]);
         return c.json({}, 404);
       }),
   ],
   [
-    "บอกใบ้ว่า B มีอยู่จริง",
+    "บอกใบ้ในเนื้อหา",
+    "บอกใบ้",
     (leaky) =>
-      leaky.get("/api/v1/orgs/:org/leak", (c) =>
-        c.json({ hint: c.req.param("org") === otherOrgId }, 404),
+      leaky.get("/orgs/:org/leak", (c) => c.json({ hint: c.req.param("org") === orgB }, 404)),
+  ],
+  [
+    "บอกใบ้ใน header",
+    "บอกใบ้",
+    (leaky) =>
+      leaky.get("/orgs/:org/leak", (c) =>
+        c.json({}, 404, { "X-Hint": String(c.req.param("org") === orgB) }),
       ),
   ],
-])("ชุดตรวจจับ endpoint ที่%sได้ (AC-4)", async (_name, addLeak) => {
+  [
+    "เปิดทุก method แต่รั่วเฉพาะ POST",
+    "POST /orgs/:org/leak: คนนอกไม่ได้ 404",
+    (leaky) => leaky.all("/orgs/:org/leak", (c) => c.json({}, c.req.method === "POST" ? 200 : 404)),
+  ],
+  [
+    "ตรวจองค์กรแต่ไม่ตรวจว่าการ์ดเป็นขององค์กรนั้น",
+    "คนนอกไม่ได้ 404",
+    (leaky) =>
+      leaky.get("/orgs/:org/cards/:card", (c) => {
+        const isLeak = c.req.param("org") === orgA && c.req.param("card") === SECRET_CARD;
+        return c.json({}, isLeak ? 200 : 404);
+      }),
+  ],
+  [
+    "ไม่มีใครเข้าถึงได้เลย",
+    "ยังไม่ได้ตรวจจริง",
+    (leaky) => leaky.get("/orgs/:org/leak", (c) => c.json({}, 404)),
+  ],
+])("ชุดตรวจจับ endpoint ที่%s (AC-4)", async (_name, reason, addLeak) => {
   const leaky = new Hono();
   addLeak(leaky);
-  expect(await probe(leaky)).toHaveLength(1);
+  expect((await probe(leaky, { card: SECRET_CARD })).join("\n")).toContain(reason);
 });
+
+test.each(["/orgs/:orgId", "/orgs/:org{[a-z0-9-]+}", "/orgs/:org/x/:unknown"])(
+  "ชุดตรวจไม่ยอมผ่านเมื่อไม่รู้จักพารามิเตอร์ใน %s",
+  async (path) => {
+    const leaky = new Hono();
+    leaky.get(path, (c) => c.json({}));
+    await expect(probe(leaky)).rejects.toThrow("ไม่รู้จัก");
+  },
+);
 
 test("ชุดตรวจไม่ผ่านเมื่อไม่พบ endpoint เลย", async () => {
   await expect(probe(new Hono())).rejects.toThrow("ไม่พบ endpoint");
-});
-
-test("สมาชิกยังอ่านองค์กรของตัวเองได้", async () => {
-  const member = new Browser(app, ORIGIN).as(memberUser);
-  expect((await member.request(`/api/v1/orgs/${ownOrgId}`)).status).toBe(200);
 });
