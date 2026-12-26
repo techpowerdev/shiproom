@@ -65,6 +65,8 @@ test("เจ้าของสร้างโปรเจกต์แล้ว�
   expect(await listProjects(asMember)).toEqual([a, b, project]);
   expect(await json(await board(asMember, project.id))).toEqual({
     project,
+    // ชื่อกับ id เท่านั้น ไม่มีอีเมลหรือบทบาท
+    members: [owner, member].map(({ id }) => ({ id, name: "ทดสอบ" })),
     cards: [],
     done: { total: 0, next_cursor: null },
   });
@@ -165,6 +167,7 @@ test("สมาชิกเพิ่ม 20 ใบพร้อมกันได�
     type: "build",
     title: "สุดท้าย",
     status: "todo",
+    assignee_id: null,
     subtasks: { total: 0, done: 0 },
   });
 });
@@ -286,6 +289,7 @@ test("โปรเจกต์ขององค์กรอื่น ที่�
   const asStranger = new Browser(app, ORIGIN).as(stranger);
   expect(await json(await board(asStranger, theirs.id, otherOrg))).toEqual({
     project: theirs,
+    members: [{ id: stranger.id, name: "ทดสอบ" }],
     cards: [expect.objectContaining({ number: 1 })],
     done: { total: 0, next_cursor: null },
   });

@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type pg from "pg";
 import { AccessDeniedError } from "../db/invites.ts";
-import { ProjectNotFoundError } from "../db/projects.ts";
+import { BusyError, ProjectNotFoundError } from "../db/projects.ts";
 import { OrgNotFoundError } from "../db/with-org.ts";
 import { createApi } from "./api.ts";
 import { clientIp } from "./client-ip.ts";
@@ -84,9 +84,9 @@ export function createApp({ config, pool, webRoot }: AppDependencies) {
           return errorResponse(c, "FORBIDDEN", "เฉพาะเจ้าขององค์กรทำได้");
       }
     }
-    if (isLockTimeout(error)) {
+    if (error instanceof BusyError || isLockTimeout(error)) {
       c.header("Retry-After", String(BUSY_RETRY_SECONDS));
-      return errorResponse(c, "BUSY", "มีคนอื่นกำลังแก้โปรเจกต์นี้อยู่ รอสักครู่แล้วลองใหม่");
+      return errorResponse(c, "BUSY", "มีคำสั่งอื่นกำลังทำงานอยู่ รอสักครู่แล้วลองใหม่");
     }
     console.error(
       JSON.stringify({ level: "error", request_id: c.get("requestId"), error: error.stack }),

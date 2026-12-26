@@ -7,6 +7,7 @@ import { withOrg } from "../../src/db/with-org.ts";
 import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
+import { whileLocked } from "../support/locks.ts";
 import { addCard, newProject } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
@@ -25,7 +26,12 @@ type Card = {
   version: number;
   subtasks: Subtask[];
 };
-type Listed = { number: number; status: string; subtasks: { total: number; done: number } };
+type Listed = {
+  number: number;
+  status: string;
+  assignee_id: string | null;
+  subtasks: { total: number; done: number };
+};
 type Problem = { code: string; message: string; details?: Record<string, unknown>[] };
 
 let owner: TestUser;
@@ -92,6 +98,7 @@ const addSubtasks = async (number: number, titles: string[]) =>
   (await cardOf(await act("add_subtasks", { card: number, titles }))).subtasks;
 const tick = (number: number, subtask: Subtask | undefined, done = true) =>
   act("tick_subtask", { card: number, subtask: subtask?.id, done });
+const assign = (cards: number[], user: unknown) => act("assign_cards", { cards, user });
 const move = (cards: number[], status: string, before?: number | null) =>
   act("move_cards", { cards, status, before });
 
@@ -128,6 +135,7 @@ test("แก้ชื่อและรายละเอียด การข�
     type: "build",
     title: "ใหม่",
     status: "todo",
+    assignee_id: null,
     detail: "ก\n\nข <b>",
     version: 2,
     subtasks: [],
@@ -459,6 +467,61 @@ test("ย้าย 200 ใบในคำสั่งเดียว มีป�
   expect(await events()).toHaveLength(200);
 });
 
+test("มอบหมายหลายใบ เปลี่ยนคน และเอาออก มีประวัติเฉพาะใบที่เปลี่ยน (AC-11, AC-12, AC-18)", async () => {
+  await seed(2);
+  await seed(1, { type: "general", status: "done" });
+  await db.query("UPDATE users SET name = email WHERE id = $1", [member.id]);
+  const response = await assign([2, 1, 3], member.id.toUpperCase());
+  expect(response.status).toBe(200);
+  const { cards } = await json<{ cards: Listed[] }>(response);
+  expect(cards.map(({ number, assignee_id }) => [number, assignee_id])).toEqual([
+    [2, member.id],
+    [1, member.id],
+    [3, member.id],
+  ]);
+  expect(await getCard(1)).toMatchObject({ assignee_id: member.id, version: 1, status: "todo" });
+  await assign([1, 2], owner.id);
+  await assign([2, 3], null);
+  await expectUnchanged(async () => {
+    expect((await assign([1], owner.id)).status).toBe(200);
+    expect((await assign([2, 3], null)).status).toBe(200);
+  });
+
+  const byCard = Map.groupBy(await events(), ({ number }) => number);
+  const historyOf = (number: number) =>
+    byCard.get(number)?.map(({ action, detail }) => [action, detail]);
+  // ชื่อที่เป็นอีเมลต้องไม่ถูกเก็บถาวร
+  const toMember = ["card_assigned", { user_id: member.id, name: "สมาชิก" }];
+  const toOwner = ["card_assigned", { user_id: owner.id, name: "ทดสอบ" }];
+  const removed = (user_id: string) => ["card_unassigned", { user_id, cause: "user" }];
+  expect(historyOf(1)).toEqual([toMember, toOwner]);
+  expect(historyOf(2)).toEqual([toMember, toOwner, removed(owner.id)]);
+  expect(historyOf(3)).toEqual([toMember, removed(member.id)]);
+});
+
+test("มอบหมายให้คนนอก คนที่ไม่มีอยู่ หรือ id ผิดรูปแบบ ได้ 400 เหมือนกัน (AC-12, AC-19)", async () => {
+  await seed(2);
+  const stranger = await signIn(pool);
+  await newOrgId(pool, stranger);
+  await expectUnchanged(async () => {
+    const answers = new Set<string>();
+    for (const user of [stranger.id, randomUUID(), "x", "", 5, undefined, [member.id], {}]) {
+      const response = await assign([1], user);
+      expect(response.status).toBe(400);
+      const { message, details } = await problemOf(response);
+      answers.add(JSON.stringify([message, details]));
+    }
+    expect([...answers]).toEqual([expect.stringContaining('[{"field":"user"}]')]);
+    for (const cards of [[], [1, 1], 1, ["1"]]) {
+      expect((await act("assign_cards", { cards, user: member.id })).status).toBe(400);
+    }
+    const missing = await assign([1, 99, 2], member.id);
+    expect((await problemOf(missing)).details).toEqual([
+      { reason: "card_not_found", card: "CAFE-99" },
+    ]);
+  });
+});
+
 test("ลบแล้วหายจากทุกที่ กู้คืนแล้วกลับมาครบที่ท้ายช่องเดิม (AC-14, AC-18)", async () => {
   await seed(3);
   const [a] = await addSubtasks(1, ["ก", "ข"]);
@@ -475,6 +538,7 @@ test("ลบแล้วหายจากทุกที่ กู้คืน�
       await act("update_card", edit),
       await move([1], "in_progress"),
       await move([2, 1], "in_progress"),
+      await assign([2, 1], owner.id),
       await act("delete_card", { card: 1 }),
       await act("add_subtasks", { card: 1, titles: ["ค"] }),
       await tick(1, a, false),
@@ -687,6 +751,7 @@ test("BR-08 บันทึกประวัติไม่ได้แล้�
         await act("create_card", { title: "ใหม่", type: "build" }),
         await act("update_card", { card: 1, version: 1, title: "ใหม่", detail: "" }),
         await move([2, 3], "in_progress"),
+        await assign([2, 3], owner.id),
         await act("delete_card", { card: 2 }),
         await act("restore_card", { card: 4 }),
         await act("add_subtasks", { card: 1, titles: ["ค"] }),
@@ -706,6 +771,7 @@ test("BR-08 บันทึกประวัติไม่ได้แล้�
 const commandsOn = (card: number, subtask: string): [string, Record<string, unknown>][] => [
   ["update_card", { card, version: 1, title: "ยึด", detail: "" }],
   ["move_cards", { cards: [card], status: "in_progress" }],
+  ["assign_cards", { cards: [card], user: owner.id }],
   ["delete_card", { card }],
   ["restore_card", { card }],
   ["add_subtasks", { card, titles: ["แทรก"] }],
@@ -844,31 +910,6 @@ test("เปิดการ์ดที่เสร็จแล้วใหม�
   expect((await returned()).returned_count).toBe(2);
 });
 
-/** ถือล็อกของโปรเจกต์ไว้ระหว่าง work เหมือนมีคำสั่งอื่นที่ยังไม่จบ */
-async function whileLocked<T>(work: () => Promise<T>): Promise<T> {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT 1 FROM projects WHERE id = $1 FOR UPDATE", [projectId]);
-    return await work();
-  } finally {
-    await client.query("ROLLBACK");
-    client.release();
-  }
-}
-async function waitForLockQueue(count: number) {
-  await expect
-    .poll(async () => {
-      const { rows } = await db.query(
-        `SELECT count(DISTINCT l.pid)::integer AS count
-         FROM pg_locks l JOIN pg_stat_activity a USING (pid)
-         WHERE a.datname = current_database() AND NOT l.granted`,
-      );
-      return rows[0].count;
-    })
-    .toBeGreaterThanOrEqual(count);
-}
-
 test("คนที่ถูกเอาออกระหว่างรอคิวได้ 404 ทุกคำสั่ง และข้อมูลไม่เปลี่ยน (AC-23)", async () => {
   await seed(2);
   const [a] = await addSubtasks(1, ["ก"]);
@@ -879,18 +920,20 @@ test("คนที่ถูกเอาออกระหว่างรอค�
     ["create_card", { title: "ใหม่", type: "build" }],
   ];
   await expectUnchanged(async () => {
-    const { sent } = await whileLocked(async () => {
-      const sent = Promise.all(commands.map(([name, body]) => act(name, body)));
-      await waitForLockQueue(commands.length);
+    const { removed, sent } = await whileLocked(db, projectId, async (waitForQueue) => {
+      // การเอาออกเข้าคิวก่อน จึงได้ทำก่อนคำสั่งอื่น
       const asOwner = new Browser(app, ORIGIN).as(owner);
-      const removed = await asOwner.request(`/api/v1/orgs/${orgId}/members/${member.id}`, {
+      const removed = asOwner.request(`/api/v1/orgs/${orgId}/members/${member.id}`, {
         method: "DELETE",
         headers: { Origin: ORIGIN },
       });
-      expect(removed.status).toBe(204);
+      await waitForQueue(1);
+      const sent = Promise.all(commands.map(([name, body]) => act(name, body)));
+      await waitForQueue(commands.length + 1);
       // ห่อไว้ในอ็อบเจกต์ ไม่อย่างนั้นจะรอคำตอบก่อนปล่อยล็อก
-      return { sent };
+      return { removed, sent };
     });
+    expect((await removed).status).toBe(204);
     const responses = await sent;
     expect(responses.map(({ status }) => status)).toEqual(commands.map(() => 404));
     for (const [name, body] of commands) expect((await act(name, body)).status, name).toBe(404);
@@ -911,7 +954,7 @@ test("รอคิวนานเกินได้ 503 พร้อม Retry-Af
     ["create_card", { title: "ใหม่", type: "build" }],
   ];
   await expectUnchanged(async () => {
-    const responses = await whileLocked(() =>
+    const responses = await whileLocked(db, projectId, () =>
       Promise.all(commands.map(([name, body]) => act(name, body))),
     );
     for (const response of responses) {
