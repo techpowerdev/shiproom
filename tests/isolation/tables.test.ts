@@ -1,0 +1,68 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import pg from "pg";
+import { afterAll, expect, inject, test } from "vitest";
+
+const { appUrl, migrateUrl } = inject("database");
+const app = new pg.Pool({ connectionString: appUrl });
+const owner = new pg.Pool({ connectionString: migrateUrl });
+afterAll(() => Promise.all([app.end(), owner.end()]));
+
+// ตารางที่ไม่มีองค์กร จึงเปิด RLS ไม่ได้ และแอปต้องไม่มีสิทธิ์ตรงใดๆ
+const NO_DIRECT_ACCESS = ["schema_migrations", "sessions", "users"];
+const PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"];
+
+test("AC-5 ทุกตารางเปิด RLS ยกเว้นตารางที่แอปแตะตรงไม่ได้", async () => {
+  const { rows } = await owner.query(
+    `SELECT relname FROM pg_class
+     WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relrowsecurity
+     ORDER BY relname`,
+  );
+  expect(rows.map((row) => row.relname)).toEqual(NO_DIRECT_ACCESS);
+
+  for (const table of NO_DIRECT_ACCESS) {
+    const { rows: granted } = await owner.query(
+      `SELECT privilege FROM unnest($2::text[]) AS privilege
+       WHERE has_table_privilege('shiproom_app', $1::regclass, privilege)`,
+      [table, PRIVILEGES],
+    );
+    expect(granted, table).toEqual([]);
+    const { rows: columns } = await owner.query(
+      "SELECT has_any_column_privilege('shiproom_app', $1::regclass, 'SELECT, INSERT, UPDATE') AS any",
+      [table],
+    );
+    expect(columns[0].any, table).toBe(false);
+  }
+});
+
+test("AC-5 ไม่ตั้งองค์กรแล้วไม่เห็นแถวใด และเขียนตรงไม่ได้", async () => {
+  for (const table of ["organizations", "memberships"]) {
+    expect((await app.query(`SELECT * FROM ${table}`)).rowCount).toBe(0);
+    await expect(app.query(`DELETE FROM ${table}`)).rejects.toThrow("permission denied");
+  }
+  await expect(app.query("UPDATE memberships SET role = 'owner'")).rejects.toThrow(
+    "permission denied",
+  );
+});
+
+test("ฟังก์ชันที่ใช้สิทธิ์เจ้าของกำหนด search_path และไม่เปิดให้ทุกบัญชี", async () => {
+  const { rows } = await owner.query(`
+    SELECT proname FROM pg_proc
+    WHERE pronamespace = 'public'::regnamespace
+      AND (
+        (prosecdef AND NOT coalesce('search_path=""' = ANY (proconfig), false))
+        OR EXISTS (SELECT 1 FROM aclexplode(coalesce(proacl, acldefault('f', proowner))) WHERE grantee = 0)
+      )`);
+  expect(rows).toEqual([]);
+});
+
+test("มีแค่ withOrg และ migration ที่ตั้งหรืออ่าน app.org_id", async () => {
+  const files = await readdir("src", { recursive: true, withFileTypes: true });
+  const found: string[] = [];
+  for (const file of files.filter((entry) => entry.isFile())) {
+    const path = join(file.parentPath, file.name);
+    if (path.startsWith(join("src", "db", "migrations"))) continue;
+    if ((await readFile(path, "utf8")).includes("app.org_id")) found.push(path);
+  }
+  expect(found).toEqual([join("src", "db", "with-org.ts")]);
+});

@@ -28,10 +28,10 @@
    แก้แล้วเป็น     postgresql://shiproom_migrate:รหัสที่ใส่แทน_CHANGE_ME_MIGRATE@ep-example-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
    ```
 4. **Render:** New > Blueprint เลือก repo นี้และกิ่ง `develop` Render จะอ่าน [`render.yaml`](../../render.yaml)
-5. ใส่ `MIGRATION_DATABASE_URL` เป็นที่อยู่ที่แก้แล้วจากข้อ 3 และ `APP_URL` เป็นที่อยู่ `https://...onrender.com` ของบริการ ถ้าที่อยู่จริงต่างจากที่ใส่ ให้แก้ใน Environment แล้ว deploy ใหม่
+5. ใส่ `MIGRATION_DATABASE_URL` เป็นที่อยู่ที่แก้แล้วจากข้อ 3, `DATABASE_URL` เป็นที่อยู่เดียวกันแต่ใช้ชื่อ `shiproom_app` กับรหัสที่ใส่แทน `CHANGE_ME_APP` และ `APP_URL` เป็นที่อยู่ `https://...onrender.com` ของบริการ ถ้าที่อยู่จริงต่างจากที่ใส่ ให้แก้ใน Environment แล้ว deploy ใหม่
 6. เปิด `<APP_URL>/healthz` ต้องเห็น `{"status":"ok"}`
 
-ตอนนี้เซิร์ฟเวอร์ยังไม่ต่อฐานข้อมูล จึงยังไม่ต้องตั้ง `DATABASE_URL` จะเพิ่มพร้อม `accounts/001`
+เซิร์ฟเวอร์ไม่ยอมเริ่มถ้า `DATABASE_URL` เป็นบัญชีที่ข้าม RLS ได้หรือเป็นเจ้าของตาราง ถ้าบริการสร้างไว้ก่อนมีตัวแปรนี้ ต้องเพิ่มเองใน Environment เพราะ Render ไม่ถามซ้ำ
 
 **Migration บน staging:** รันท้ายขั้น build ถ้าไม่ผ่าน Render จะไม่ deploy และรุ่นเดิมทำงานต่อ รุ่นเดิมจึงต้องใช้กับโครงใหม่ได้เสมอ ตามกติกาเพิ่มก่อนลบทีหลัง
 

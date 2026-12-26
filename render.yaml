@@ -18,5 +18,7 @@ services:
         value: staging
       - key: APP_URL
         sync: false
+      - key: DATABASE_URL
+        sync: false
       - key: MIGRATION_DATABASE_URL
         sync: false

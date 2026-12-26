@@ -91,7 +91,7 @@ Migration แรกของตารางข้อมูล ต่อจาก
 | `use_session` | แฮช session | คืนผู้ใช้เจ้าของ session และจำนวนองค์กรที่คนนี้สร้าง (นับจาก `created_by`) ต่ออายุอย่างมากวันละครั้ง |
 | `end_session` | แฮช session | ลบ session นั้น |
 | `my_memberships` | แฮช session | คืน id, ชื่อ และบทบาทขององค์กรที่เจ้าของ session อยู่ |
-| `create_organization` | แฮช session, `create_key`, ชื่อ, เพดาน | สร้างองค์กรและสมาชิกที่เป็นเจ้าของใน transaction เดียว |
+| `create_organization` | แฮช session, `create_key`, ชื่อ, เพดาน | สร้างองค์กรและสมาชิกที่เป็นเจ้าของใน transaction เดียว คืนผล `created`, `existing`, `name_conflict` หรือ `limit` พร้อมองค์กร |
 | `clean_up_accounts` | – | ลบ session ที่หมดอายุ และบัญชีที่ไม่อยู่ในองค์กรใด ล็อกอินครั้งล่าสุดเกิน 30 วัน และไม่มี session ที่ยังใช้ได้ |
 
 - ทุกตัวเป็น `SECURITY DEFINER` ของ `shiproom_migrate` กำหนด `search_path` ตายตัว ใช้ชื่อ schema เต็ม ถอน `EXECUTE` จาก `PUBLIC` แล้วให้เฉพาะ `shiproom_app`
