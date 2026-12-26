@@ -7,7 +7,7 @@
 | ช่วง | ใช้ทำอะไรได้เมื่อจบ | สเปกที่รวม | ต้องเสร็จก่อน | สถานะ |
 |---|---|---|---|---|
 | M0 ตั้งโครง | มีโครงโปรเจกต์ รัน ทดสอบ และ deploy ได้ | – | อนุมัติเอกสาร | In Progress |
-| M1 ฐานระบบ | ล็อกอินและมีองค์กรของตัวเองที่คนอื่นมองไม่เห็น | `accounts/001`, `accounts/002` | M0 | Draft |
+| M1 ฐานระบบ | ล็อกอินและมีองค์กรของตัวเองที่คนอื่นมองไม่เห็น | `accounts/001`, `accounts/002` | M0 | In Progress |
 | M2 บอร์ดสำหรับคน | วางแผนและจบสปรินต์หนึ่งรอบจากมือถือ | `board/`, `qa/`, `sprints/` | M1 | Draft |
 | M3 ต่อ agent | Claude Code ทำการ์ดจริงตั้งแต่รับงานจนผ่าน QA | `agent-mcp/`, `questions/`, `requests/` | M2 | Draft |
 | M4 แดชบอร์ดและใช้จริง | ใช้กับงานจริงครบ 2 สปรินต์ | `dashboard/` และ `operations/` | M3 | Draft |
@@ -21,7 +21,7 @@
 - [x] เปิดงาน `test` และ `e2e` ใน `.github/workflows/ci.yml` โดยใช้ Postgres จริง
 - [x] สร้างป้าย `risk:green` ใน GitHub
 - [x] ตั้ง `develop` เป็นกิ่งเริ่มต้นใน GitHub
-- [ ] ป้องกันกิ่ง `main` และ `develop`: ต้องผ่าน PR และการตรวจ `check`, `test`, `e2e`, `form`
+- [x] ป้องกันกิ่ง `main` และ `develop`: ต้องผ่าน PR และการตรวจ `check`, `test`, `e2e`, `form`
 - [x] ระบบ migration, SQL สร้าง `shiproom_app` และเทสต์ว่าบัญชีนี้ข้าม RLS ไม่ได้
 - [x] ตั้งฐานข้อมูลบน Neon ตาม [DEPLOYMENT](../operations/DEPLOYMENT.md#ตั้ง-staging-ครั้งแรก)
 - [ ] deploy หน้าว่างและ `/healthz` ขึ้น Render ได้ และลองปล่อยให้หลับแล้วเรียกใหม่
