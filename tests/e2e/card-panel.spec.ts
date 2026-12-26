@@ -4,30 +4,23 @@ import {
   addCard,
   addMember,
   button,
+  cardLink,
   column,
   heading,
+  inPanel,
   loseNextResponse,
+  openCard,
   openNewBoard,
   orgIdOf,
+  panel,
   removeMembers,
   returnToTab,
 } from "./board-steps.ts";
 import { expect, expectUsable, test, type User } from "./fixtures.ts";
 
-const panel = (page: Page) => page.locator("dialog.card-panel");
-const cardLink = (page: Page, title: string) =>
-  page.getByRole("link", { name: title, exact: true });
-const inPanel = (page: Page, name: string) =>
-  panel(page).getByRole("button", { name, exact: true });
 const subtask = (page: Page, title: string) =>
   panel(page).getByRole("checkbox", { name: title, exact: true });
 const status = (page: Page) => panel(page).getByRole("status");
-
-async function openCard(page: Page, title: string): Promise<void> {
-  await cardLink(page, title).click();
-  await expect(panel(page).getByRole("heading", { name: title })).toBeVisible();
-  await expect(inPanel(page, "ย้ายไป")).toBeVisible();
-}
 
 async function openNewCard(user: User, title = "ทำเมนู"): Promise<void> {
   await openNewBoard(user);
@@ -354,7 +347,7 @@ test("มอบหมายให้สมาชิก ชื่อซ้ำก�
   await openNewCard(user);
   await addMember(browser, page);
   await page.reload();
-  const assignee = page.getByLabel("ผู้รับผิดชอบ");
+  const assignee = panel(page).getByLabel("ผู้รับผิดชอบ");
   await expect(assignee.getByRole("option")).toHaveText(["ไม่มีผู้รับผิดชอบ", "สมหญิง ใจดี", "มานี"]);
   const [memberId = ""] = await assignee.selectOption("มานี");
   await expect(status(page)).toHaveText("มอบหมายให้ มานี แล้ว");

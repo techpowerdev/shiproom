@@ -284,6 +284,8 @@ test("ชื่อที่มี HTML แสดงเป็นข้อคว�
   await newProject(page, html, "CAFE");
   await addCard(page, html);
   await expect(column(page, "รอทำ").getByText(html)).toBeVisible();
+  await button(page, "เลือก").click();
+  await expect(page.getByRole("checkbox", { name: html })).toBeVisible();
   await page.getByRole("button", { name: /สลับโปรเจกต์/ }).click();
   await expect(page.getByRole("link", { name: `CAFE ${html}` })).toBeVisible();
   await page.getByRole("link", { name: "โปรเจกต์ทั้งหมด" }).click();

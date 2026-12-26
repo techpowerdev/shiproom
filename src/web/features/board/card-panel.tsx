@@ -7,6 +7,7 @@ import {
   type Card,
   type CardCommands,
   cardCommands,
+  describeCardFailure,
   type FullCard,
   getBoard,
   getCard,
@@ -119,22 +120,14 @@ export function CardPanel(props: CardPanelProps) {
 
   /** บอกเหตุผลที่คำสั่งไม่สำเร็จ แล้วอ่านของจริงมาแสดง */
   const explain = (failure: unknown) => {
-    const { status, reason, field } = readFailure(failure);
+    const { status, reason } = readFailure(failure);
     if (status === 401) return onDenied(status);
     if (reason === "card_not_found") {
       setIsGone(true);
       return refreshBoard();
     }
     if (status === 404 && reason !== "subtask_not_found") return onDenied(status);
-    setError(
-      reason === "subtask_not_found"
-        ? "งานย่อยนี้ถูกลบไปแล้ว"
-        : field === "user"
-          ? "คนนี้ไม่ได้อยู่ในองค์กรแล้ว เลือกคนอื่น"
-          : field === "before"
-            ? "ลำดับในช่องเพิ่งเปลี่ยนไป เลือกตำแหน่งใหม่อีกครั้ง"
-            : describeError(failure),
-    );
+    setError(describeCardFailure(failure));
     refreshBoard();
   };
 

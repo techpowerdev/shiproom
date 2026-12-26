@@ -1,5 +1,5 @@
 import type { CardStatus, CardType, CreatableCardType } from "../../../domain/cards.ts";
-import { orgPath, type Project, post, RequestError, send } from "../../api.ts";
+import { describeError, orgPath, type Project, post, RequestError, send } from "../../api.ts";
 
 export type Card = {
   number: number;
@@ -163,6 +163,27 @@ export function readStaleCard(failure: unknown): FullCard | undefined {
   if (!(failure instanceof RequestError)) return undefined;
   const [detail] = failure.details as { reason?: string; card?: FullCard }[];
   return detail?.reason === "stale" ? detail.card : undefined;
+}
+
+/** เหตุผลที่คำสั่งกับการ์ดไม่สำเร็จ ใช้หลังแยกกรณีที่เข้าไม่ได้แล้วออก */
+export function describeCardFailure(failure: unknown): string {
+  const { reason, field } = readFailure(failure);
+  if (reason === "card_not_found") {
+    return `ไม่พบ ${readCodes(failure).join(", ") || "การ์ดนี้"} ซึ่งอาจถูกลบไปแล้ว ยังไม่มีการ์ดใบไหนเปลี่ยน`;
+  }
+  if (reason === "subtask_not_found") return "งานย่อยนี้ถูกลบไปแล้ว";
+  if (field === "user") return "คนนี้ไม่ได้อยู่ในองค์กรแล้ว เลือกคนอื่น";
+  if (field === "before") return "ลำดับในช่องเพิ่งเปลี่ยนไป เลือกตำแหน่งใหม่อีกครั้ง";
+  const codes = readCodes(failure);
+  // ข้อความจากเซิร์ฟเวอร์อธิบายใบแรก แต่ต้องรู้ครบทุกใบจึงแก้ได้ในครั้งเดียว
+  const others = codes.length > 1 ? ` ใบที่ทำไม่ได้ทั้งหมด: ${codes.join(", ")}` : "";
+  return `${describeError(failure)}${others}`;
+}
+
+function readCodes(failure: unknown): string[] {
+  if (!(failure instanceof RequestError)) return [];
+  const details = failure.details as { card?: unknown }[];
+  return details.flatMap(({ card }) => (typeof card === "string" ? [card] : []));
 }
 
 export function readFailure(failure: unknown): Detail & { status?: number } {
