@@ -10,6 +10,11 @@ test.each([
   ["/%2F%2Fevil.example", "/%2F%2Fevil.example"],
   ["/%5Cevil.example", "/%5Cevil.example"],
   ["/?q=\\", "/?q=%5C"],
+  ["/invite?openExternalBrowser=1#secret", "/invite"],
+  ["/x/../invite#secret", "/invite"],
+  ["/invite/#secret", "/invite/"],
+  ["/%69nvite?a#secret", "/%69nvite"],
+  ["/invitex?a#b", "/invitex?a#b"],
   ["/งาน", "/%E0%B8%87%E0%B8%B2%E0%B8%99"],
 ])("%j ไปที่ %j", (raw, expected) => {
   expect(safeNextPath(raw, appUrl)).toBe(expected);

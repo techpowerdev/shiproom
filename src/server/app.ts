@@ -5,6 +5,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type pg from "pg";
+import { AccessDeniedError } from "../db/invites.ts";
 import { OrgNotFoundError } from "../db/with-org.ts";
 import { createApi } from "./api.ts";
 import { clientIp } from "./client-ip.ts";
@@ -69,6 +70,16 @@ export function createApp({ config, pool, webRoot }: AppDependencies) {
     }
     // ตอบเหมือน path ที่ไม่มีอยู่ เพื่อไม่บอกว่าองค์กรนั้นมีจริง
     if (error instanceof OrgNotFoundError) return errorResponse(c, "NOT_FOUND", NOT_FOUND_MESSAGE);
+    if (error instanceof AccessDeniedError) {
+      switch (error.reason) {
+        case "signed_out":
+          return errorResponse(c, "UNAUTHENTICATED", "ยังไม่ได้เข้าสู่ระบบ");
+        case "not_found":
+          return errorResponse(c, "NOT_FOUND", NOT_FOUND_MESSAGE);
+        case "forbidden":
+          return errorResponse(c, "FORBIDDEN", "เฉพาะเจ้าขององค์กรทำได้");
+      }
+    }
     console.error(
       JSON.stringify({ level: "error", request_id: c.get("requestId"), error: error.stack }),
     );

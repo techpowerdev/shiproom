@@ -7,6 +7,7 @@ import { googleRoutes } from "./auth/routes.ts";
 import { clearSessionCookie, requireSession } from "./auth/session.ts";
 import type { Config } from "./config.ts";
 import { ApiError } from "./errors.ts";
+import { inviteRoutes } from "./invites.ts";
 import { orgRoutes } from "./orgs.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import type { AppEnv } from "./types.ts";
@@ -32,6 +33,10 @@ export function createApi({ config, pool }: { config: Config; pool: pg.Pool }) {
   api.route("/auth/google", googleRoutes({ pool, google, appUrl }));
 
   // ทุก endpoint ที่เพิ่มหลังบรรทัดนี้ต้องล็อกอินก่อนเสมอ
+  api.use(async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
   api.use(requireSession(pool));
 
   api.post("/auth/sign-out", async (c) => {
@@ -42,7 +47,6 @@ export function createApi({ config, pool }: { config: Config; pool: pg.Pool }) {
 
   api.get("/me", async (c) => {
     const { hash, user } = c.get("session");
-    c.header("Cache-Control", "no-store");
     return c.json({
       user: { id: user.id, name: user.name, email: user.email },
       orgs: await listMemberships(pool, hash),
@@ -51,6 +55,7 @@ export function createApi({ config, pool }: { config: Config; pool: pg.Pool }) {
   });
 
   api.route("/orgs", orgRoutes({ config, pool }));
+  api.route("/invites", inviteRoutes({ pool }));
 
   return api;
 }

@@ -2,7 +2,7 @@ import pg from "pg";
 import { afterAll, afterEach, expect, inject, test, vi } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
 import { startCleanUp } from "../../src/server/clean-up.ts";
-import { signIn } from "../support/accounts.ts";
+import { newInvite, newOrgId, signIn } from "../support/accounts.ts";
 
 const { appUrl, migrateUrl } = inject("database");
 const pool = createPool(appUrl);
@@ -28,5 +28,27 @@ test("ลบบัญชีที่ไม่ใช้แล้วตอนเ�
 test("ลบไม่สำเร็จไม่ทำให้เซิร์ฟเวอร์ล้ม", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   startCleanUp(createPool("postgres://127.0.0.1:1/none"));
+  await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(2));
+});
+
+test("ลบบัญชีไม่สำเร็จ คำเชิญที่หมดอายุยังถูกลบ (accounts/002 AC-14)", async () => {
+  const user = await signIn(pool, { email: "boss@example.com" });
+  const orgId = await newOrgId(pool, user);
+  await newInvite(pool, user, orgId, "old@example.com");
+  await owner.query("UPDATE invites SET expires_at = now() WHERE org_id = $1", [orgId]);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const query = pg.Client.prototype.query;
+  vi.spyOn(pg.Client.prototype, "query").mockImplementation(function (
+    this: pg.Client,
+    ...args: unknown[]
+  ) {
+    if (String(args[0]).includes("clean_up_accounts")) return Promise.reject(new Error("ล้มเหลว"));
+    return Reflect.apply(query, this, args);
+  } as never);
+  startCleanUp(pool);
+  await vi.waitFor(async () => {
+    const { rowCount } = await owner.query("SELECT 1 FROM invites WHERE org_id = $1", [orgId]);
+    expect(rowCount).toBe(0);
+  });
   await vi.waitFor(() => expect(log).toHaveBeenCalledOnce());
 });

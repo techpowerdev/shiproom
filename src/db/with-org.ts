@@ -3,6 +3,8 @@ import { inTransaction } from "./pool.ts";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+export const isUuid = (text: string) => UUID.test(text);
+
 export type Role = "owner" | "member";
 export type OrgContext = { client: pg.PoolClient; orgId: string; userId: string; role: Role };
 
@@ -23,7 +25,7 @@ export async function withOrg<T>(
   userId: string,
   work: (context: OrgContext) => Promise<T>,
 ): Promise<T> {
-  if (!UUID.test(orgId)) throw new OrgNotFoundError();
+  if (!isUuid(orgId)) throw new OrgNotFoundError();
 
   return inTransaction(pool, async (client) => {
     await client.query("SELECT set_config('app.org_id', $1, true)", [orgId]);

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import pg from "pg";
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
-import { newOrgId, signIn, type TestUser } from "../support/accounts.ts";
+import { joinOrg, newInvite, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
 import { findOrgLeaks, listEndpoints, takesOrg } from "../support/org-leaks.ts";
@@ -12,7 +12,8 @@ const { appUrl, migrateUrl } = inject("database");
 const pool = createPool(appUrl);
 const owner = new pg.Pool({ connectionString: migrateUrl });
 const app = createTestApp({ pool });
-let [userA, userB]: TestUser[] = [];
+let userA: TestUser;
+let userB: TestUser;
 let orgA: string;
 let orgB: string;
 
@@ -25,10 +26,7 @@ beforeAll(async () => {
 afterAll(() => Promise.all([pool.end(), owner.end()]));
 
 function probe(target: Pick<Hono, "routes" | "request">, ids: Record<string, string> = {}) {
-  const as = (user?: TestUser) => {
-    if (!user) throw new Error("ยังไม่มีผู้ใช้");
-    return new Browser(target as typeof app, ORIGIN).as(user);
-  };
+  const as = (user: TestUser) => new Browser(target as typeof app, ORIGIN).as(user);
   return findOrgLeaks({
     app: target,
     outsider: as(userA),
@@ -40,7 +38,10 @@ function probe(target: Pick<Hono, "routes" | "request">, ids: Record<string, str
 }
 
 test("สมาชิกของ A เข้าถึงองค์กร B ไม่ได้ในทุก endpoint (AC-4)", async () => {
-  expect(await probe(app)).toEqual([]);
+  const member = await signIn(pool, { email: "member-of-b@example.com" });
+  await joinOrg(pool, userB, orgB, member);
+  const invite = await newInvite(pool, userB, orgB, "waiting-for-b@example.com");
+  expect(await probe(app, { user: member.id, invite: invite.id })).toEqual([]);
 });
 
 // ถ้าเพิ่ม endpoint ที่รับรหัสขององค์กรทางอื่น เทสต์ข้างบนจะมองไม่เห็น จึงต้องตั้งใจเพิ่มชื่อที่นี่
@@ -62,6 +63,8 @@ test("endpoint ที่ไม่มีพารามิเตอร์มี�
     "GET /assets/*",
     "GET /healthz",
     "POST /api/v1/auth/sign-out",
+    "POST /api/v1/invites/accept",
+    "POST /api/v1/invites/read",
     "POST /api/v1/orgs",
   ]);
 });

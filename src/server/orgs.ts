@@ -1,10 +1,12 @@
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import type pg from "pg";
 import { createOrganization } from "../db/accounts.ts";
 import { withOrg } from "../db/with-org.ts";
 import { createOrgBlock, MAX_CREATED_ORGS, parseOrgName } from "../domain/organizations.ts";
+import { readField } from "./body.ts";
 import type { Config } from "./config.ts";
 import { ApiError } from "./errors.ts";
+import { memberRoutes } from "./members.ts";
 import type { AppEnv } from "./types.ts";
 
 const CREATE_KEY = /^[\x21-\x7e]{1,100}$/;
@@ -52,17 +54,10 @@ export function orgRoutes({ config, pool }: { config: Config; pool: pg.Pool }) {
       );
       return { ...rows[0], role: context.role };
     });
-    c.header("Cache-Control", "no-store");
     return c.json(org);
   });
 
-  return routes;
-}
+  routes.route("/", memberRoutes({ config, pool }));
 
-async function readField(c: Context, field: string): Promise<unknown> {
-  const body: unknown = await c.req.json().catch((error: unknown) => {
-    if (error instanceof SyntaxError) return null;
-    throw error;
-  });
-  return body && typeof body === "object" ? (body as Record<string, unknown>)[field] : undefined;
+  return routes;
 }

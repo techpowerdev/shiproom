@@ -3,7 +3,9 @@ import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type pg from "pg";
 import { listMemberships, signInWithGoogle } from "../../db/accounts.ts";
+import { pathWithoutOrg } from "../../domain/invites.ts";
 import { safeNextPath } from "../../domain/next-path.ts";
+import { newToken } from "../tokens.ts";
 import type { AppEnv } from "../types.ts";
 import {
   type Google,
@@ -12,7 +14,7 @@ import {
   SignInError,
   type SignInFailure,
 } from "./google.ts";
-import { HOST_COOKIE, newSessionToken, readSessionHash, setSessionCookie } from "./session.ts";
+import { HOST_COOKIE, readSessionHash, setSessionCookie } from "./session.ts";
 
 const PENDING_COOKIE = "__Host-sign-in";
 const PENDING_SECONDS = 10 * 60;
@@ -58,7 +60,7 @@ export function googleRoutes({ pool, google, appUrl }: Dependencies) {
     }
     try {
       const identity = await google.identify(new URL(c.req.url).search, pending);
-      const { token, hash } = newSessionToken();
+      const { token, hash } = newToken();
       await signInWithGoogle(pool, identity, hash, readSessionHash(c));
       setSessionCookie(c, token);
       // ล็อกอินสำเร็จแล้ว ถ้าอ่านองค์กรไม่ได้ต้องไม่บอกว่าล้มเหลว ให้หน้าปลายทางอ่านใหม่เอง
@@ -66,7 +68,7 @@ export function googleRoutes({ pool, google, appUrl }: Dependencies) {
         logFailure(c, "memberships_unavailable", error);
         return null;
       });
-      return goTo(c, memberships?.length === 0 ? "/welcome" : next);
+      return goTo(c, memberships?.length === 0 ? pathWithoutOrg(next) : next);
     } catch (error) {
       return goToSignIn(c, failureOf(c, error), next);
     }
