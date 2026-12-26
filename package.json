@@ -17,7 +17,7 @@
     "check": "biome ci . && tsc -p tsconfig.json && tsc -p tsconfig.web.json",
     "format": "biome check --write .",
     "test": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run",
-    "test:e2e": "npm run build && playwright test",
+    "test:e2e": "npm run build && node --env-file-if-exists=.env node_modules/@playwright/test/cli.js test",
     "build": "vite build"
   },
   "dependencies": {

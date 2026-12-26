@@ -1,5 +1,6 @@
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { describeError } from "../api.ts";
+import { Dialog } from "./dialog.tsx";
 
 type ConfirmDialogProps = {
   title: ReactNode;
@@ -15,15 +16,6 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const { title, children, confirmLabel, busyLabel, onConfirm, onClose } = props;
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    // ปิดก่อนถูกถอดออกจากหน้า เบราว์เซอร์จึงคืน focus ให้ปุ่มที่เปิด
-    return () => dialog?.close();
-  }, []);
 
   const confirm = async () => {
     setIsBusy(true);
@@ -37,22 +29,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   };
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!isBusy) onClose();
-      }}
-      onClose={(event) => {
-        const dialog = event.currentTarget;
-        if (dialog.open || !dialog.isConnected) return;
-        // เบราว์เซอร์ปิดเองเมื่อกด Escape ซ้ำ แต่ระหว่างทำต้องเปิดไว้ให้เห็นผล
-        if (isBusy) dialog.showModal();
-        else onClose();
-      }}
-    >
-      <h2 id={titleId}>{title}</h2>
+    <Dialog title={title} isBusy={isBusy} onClose={onClose}>
       {children}
       {error && (
         <p role="alert" className="error">
@@ -72,6 +49,6 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           {isBusy ? busyLabel : confirmLabel}
         </button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

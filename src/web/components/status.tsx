@@ -17,12 +17,14 @@ export function ErrorPanel({ message, onRetry }: { message: string; onRetry: () 
   );
 }
 
-export function NotFound({ title }: { title: string }) {
+type NotFoundProps = { title: string; href?: string; linkText?: string };
+
+export function NotFound({ title, href = "/", linkText = "ไปองค์กรของฉัน" }: NotFoundProps) {
   return (
     <>
       <PageHeading title={title} />
       <p>
-        ลิงก์อาจไม่ถูกต้อง หรือบัญชีนี้ไม่มีสิทธิ์เปิด <Link href="/">ไปองค์กรของฉัน</Link>
+        ลิงก์อาจไม่ถูกต้อง หรือบัญชีนี้ไม่มีสิทธิ์เปิด <Link href={href}>{linkText}</Link>
       </p>
     </>
   );

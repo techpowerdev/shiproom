@@ -173,6 +173,10 @@ h2 {
   gap: 0 8px;
 }
 
+.actions .button.primary {
+  width: auto;
+}
+
 .rows {
   margin-top: 24px;
 }
@@ -189,6 +193,21 @@ h2 + .rows {
   gap: 8px 16px;
   padding: 12px 0;
   border-top: 1px solid var(--color-line);
+}
+
+.row-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch-size);
+}
+
+.code {
+  flex: none;
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .rows p,
@@ -231,6 +250,10 @@ dialog::backdrop {
 
 dialog h2 {
   margin: 0;
+}
+
+dialog form {
+  margin-top: 16px;
 }
 
 .truncate {
