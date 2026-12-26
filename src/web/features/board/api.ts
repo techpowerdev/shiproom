@@ -1,5 +1,5 @@
 import type { CardStatus, CardType, CreatableCardType } from "../../../domain/cards.ts";
-import { orgPath, type Project, post, RequestError, send } from "../../api.ts";
+import { describeError, orgPath, type Project, post, RequestError, send } from "../../api.ts";
 
 export type Card = {
   number: number;
@@ -163,6 +163,20 @@ export function readStaleCard(failure: unknown): FullCard | undefined {
   if (!(failure instanceof RequestError)) return undefined;
   const [detail] = failure.details as { reason?: string; card?: FullCard }[];
   return detail?.reason === "stale" ? detail.card : undefined;
+}
+
+/** เหตุผลที่คำสั่งกับการ์ดไม่สำเร็จ ใช้หลังแยกกรณีที่เข้าไม่ได้แล้วออก */
+export function describeCardFailure(failure: unknown): string {
+  const { reason, field } = readFailure(failure);
+  if (reason === "card_not_found") {
+    const details = (failure as RequestError).details as { card?: unknown }[];
+    const codes = details.flatMap(({ card }) => (typeof card === "string" ? [card] : []));
+    return `ไม่พบ ${codes.join(", ") || "การ์ดนี้"} ซึ่งอาจถูกลบไปแล้ว ยังไม่มีการ์ดใบไหนเปลี่ยน`;
+  }
+  if (reason === "subtask_not_found") return "งานย่อยนี้ถูกลบไปแล้ว";
+  if (field === "user") return "คนนี้ไม่ได้อยู่ในองค์กรแล้ว เลือกคนอื่น";
+  if (field === "before") return "ลำดับในช่องเพิ่งเปลี่ยนไป เลือกตำแหน่งใหม่อีกครั้ง";
+  return describeError(failure);
 }
 
 export function readFailure(failure: unknown): Detail & { status?: number } {

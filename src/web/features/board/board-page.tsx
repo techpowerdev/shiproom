@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CARD_STATUSES } from "../../../domain/cards.ts";
 import { parseProjectKey } from "../../../domain/projects.ts";
 import { getOrg, type Org } from "../../api.ts";
@@ -7,11 +7,16 @@ import { PageHeading } from "../../components/page-heading.tsx";
 import { NotFound } from "../../components/status.tsx";
 import { Link, navigate } from "../../router.tsx";
 import { AddCardDialog } from "./add-card-dialog.tsx";
-import { type Board, type Card, getBoard, STATUS_NAMES, TYPE_NAMES } from "./api.ts";
+import { type Board, getBoard } from "./api.ts";
+import { useBoardCommand } from "./board-command.ts";
+import { type CardFilter, filterCards, isFiltering, NO_FILTER } from "./card-filter.ts";
 import { CardPanel } from "./card-panel.tsx";
+import { Columns } from "./columns.tsx";
+import { FilterBar } from "./filter-bar.tsx";
 import { useMemberLabels } from "./member-names.ts";
 import { ProjectSwitcher } from "./project-switcher.tsx";
 import { RenameDialog } from "./rename-dialog.tsx";
+import { SelectionBar } from "./selection-bar.tsx";
 import "./board.css";
 
 /** board เป็น null เมื่อองค์กรนี้ไม่มีโปรเจกต์ที่ใช้รหัสนั้น */
@@ -88,7 +93,9 @@ function BoardView(props: BoardViewProps) {
   const labels = useMemberLabels(org.id, members);
   const panel = useCardPanelUrl(`/o/${org.id}/p/${project.key}`, openCard);
   const [openDialog, setOpenDialog] = useState<"add" | "rename">();
-  const [message, setMessage] = useState("");
+  const [filter, setFilter] = useState<CardFilter>(NO_FILTER);
+  const [selected, setSelected] = useState<ReadonlySet<number>>();
+  const selectButton = useRef<HTMLButtonElement>(null);
   const isOwner = org.role === "owner";
 
   useEffect(() => {
@@ -98,6 +105,35 @@ function BoardView(props: BoardViewProps) {
     document.addEventListener("visibilitychange", refreshIfVisible);
     return () => document.removeEventListener("visibilitychange", refreshIfVisible);
   }, [refresh]);
+
+  const handleDenied = (status: number) => {
+    if (status === 401) return onSignedOut();
+    if (status === 404) return void refresh({ clear: true });
+    finish("เฉพาะเจ้าขององค์กรเปลี่ยนชื่อโปรเจกต์ได้");
+  };
+  const command = useBoardCommand({
+    orgId: org.id,
+    userId,
+    projectId: project.id,
+    cards,
+    refresh,
+    onDenied: handleDenied,
+  });
+  const { message, setMessage } = command;
+  const shownCards = filterCards(command.cards, filter, project.key);
+  // ใบที่ถูกกรองออกหรือถูกลบไปแล้วต้องไม่โดนสั่งโดยไม่เห็น
+  const chosen = shownCards.filter(({ number }) => selected?.has(number));
+
+  const toggle = (number: number) =>
+    setSelected((shown) => {
+      const next = new Set(shown);
+      if (!next.delete(number)) next.add(number);
+      return next;
+    });
+  const stopSelecting = () => {
+    setSelected(undefined);
+    selectButton.current?.focus();
+  };
 
   const open = (dialog: "add" | "rename") => {
     setMessage("");
@@ -113,12 +149,6 @@ function BoardView(props: BoardViewProps) {
     // คำสั่งก่อนหน้าอาจสำเร็จไปแล้ว ให้เห็นของจริงแทนการเดา
     if (isUnsure) void refresh();
   };
-  const handleDenied = (status: number) => {
-    if (status === 401) return onSignedOut();
-    if (status === 404) return void refresh({ clear: true });
-    finish("เฉพาะเจ้าขององค์กรเปลี่ยนชื่อโปรเจกต์ได้");
-  };
-
   return (
     <>
       <div className="board">
@@ -127,6 +157,19 @@ function BoardView(props: BoardViewProps) {
           <div className="actions">
             <button type="button" className="button primary" onClick={() => open("add")}>
               เพิ่มการ์ด
+            </button>
+            <button
+              ref={selectButton}
+              type="button"
+              className="button"
+              aria-pressed={selected !== undefined}
+              onClick={() => {
+                setMessage("");
+                if (selected) stopSelecting();
+                else setSelected(new Set());
+              }}
+            >
+              เลือก
             </button>
             {isOwner && (
               <button type="button" className="button" onClick={() => open("rename")}>
@@ -138,11 +181,31 @@ function BoardView(props: BoardViewProps) {
             </Link>
           </div>
         </div>
+        <FilterBar filter={filter} labels={labels} onChange={setFilter} />
         <p role="status">{message}</p>
+        {command.error && (
+          <p role="alert" className="notice board-error">
+            {command.error}
+          </p>
+        )}
+        {isFiltering(filter) && shownCards.length === 0 && (
+          <div className="notice board-error">
+            <p>ไม่พบการ์ดที่ตรงกับที่ค้นหา</p>
+            <button type="button" className="button" onClick={() => setFilter(NO_FILTER)}>
+              ล้างตัวกรอง
+            </button>
+          </div>
+        )}
         <Columns
           projectKey={project.key}
-          cards={cards}
+          cards={shownCards}
           done={done}
+          loadedDoneCount={command.cards.filter(({ status }) => status === "done").length}
+          isFiltered={isFiltering(filter)}
+          selected={selected}
+          onToggle={toggle}
+          canDrag={!selected}
+          onDrop={(card, target) => void command.drop(card, target)}
           labels={labels}
           cardHref={(number) => `${panel.boardUrl}/c/${number}`}
           onOpen={() => {
@@ -151,6 +214,21 @@ function BoardView(props: BoardViewProps) {
           }}
           showMoreDone={showMoreDone}
         />
+        {selected && (
+          <SelectionBar
+            count={chosen.length}
+            labels={labels}
+            isBusy={command.isBusy}
+            onMove={async (status) => {
+              if (await command.move(chosen, status)) stopSelecting();
+            }}
+            onAssign={async (user) => {
+              const name = user && (labels.get(user) ?? "สมาชิก");
+              if (await command.assign(chosen, user, name)) stopSelecting();
+            }}
+            onCancel={stopSelecting}
+          />
+        )}
       </div>
       {openCard && (
         <CardPanel
@@ -230,156 +308,4 @@ function useCardPanelUrl(boardUrl: string, openCard: string | undefined) {
       else navigate(boardUrl, { replace: true });
     },
   };
-}
-
-type ColumnsProps = {
-  projectKey: string;
-  cards: Card[];
-  done: Board["done"];
-  labels: Map<string, string>;
-  cardHref: (number: number) => string;
-  onOpen: () => void;
-  showMoreDone: () => Promise<void>;
-};
-
-function Columns(props: ColumnsProps) {
-  const { projectKey, cards, done, labels, cardHref, onOpen, showMoreDone } = props;
-  const container = useRef<HTMLElement>(null);
-  const columns = CARD_STATUSES.map((status) => ({
-    status,
-    name: STATUS_NAMES[status],
-    cards: cards.filter((card) => card.status === status),
-  })).map((column) => ({
-    ...column,
-    // ช่องเสร็จแสดงไม่ครบได้ จำนวนจึงมาจากเซิร์ฟเวอร์
-    total: column.status === "done" ? done.total : column.cards.length,
-  }));
-
-  const jumpTo = (index: number) => {
-    const [first, target] = [0, index].map((at) => container.current?.children[at]);
-    if (!first || !target) return;
-    const left = target.getBoundingClientRect().left - first.getBoundingClientRect().left;
-    container.current?.scrollTo({ left });
-  };
-
-  return (
-    <>
-      <nav className="board-jumps" aria-label="ไปที่ช่อง">
-        {columns.map((column, index) => (
-          <button key={column.status} type="button" onClick={() => jumpTo(index)}>
-            {column.name} <strong>{column.total}</strong>
-          </button>
-        ))}
-      </nav>
-      <section
-        ref={container}
-        className="board-columns"
-        aria-label="ช่องของบอร์ด"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: บนมือถือส่วนนี้เลื่อนแนวนอน คีย์บอร์ดต้องเลื่อนได้
-        tabIndex={0}
-      >
-        {columns.map((column) => (
-          <section
-            key={column.status}
-            className="board-column"
-            aria-labelledby={`column-${column.status}`}
-          >
-            <h2 id={`column-${column.status}`}>
-              {column.name} <span>{column.total}</span>
-            </h2>
-            {column.cards.length === 0 ? (
-              <p>ยังไม่มีการ์ด</p>
-            ) : (
-              <ul>
-                {column.cards.map((card) => (
-                  <li key={card.number} className="board-card">
-                    <span className="code">
-                      {projectKey}-{card.number}
-                    </span>{" "}
-                    <span className={`board-type board-type-${card.type}`}>
-                      {TYPE_NAMES[card.type]}
-                    </span>
-                    <p>
-                      <Link
-                        id={`card-${card.number}`}
-                        href={cardHref(card.number)}
-                        onClick={onOpen}
-                      >
-                        <bdi>{card.title}</bdi>
-                      </Link>
-                    </p>
-                    <CardMeta card={card} labels={labels} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {column.status === "done" && done.next_cursor && (
-              <MoreDone shown={column.cards.length} total={done.total} showMore={showMoreDone} />
-            )}
-          </section>
-        ))}
-      </section>
-    </>
-  );
-}
-
-function CardMeta({ card, labels }: { card: Card; labels: Map<string, string> }) {
-  const { assignee_id, subtasks } = card;
-  if (!assignee_id && subtasks.total === 0) return null;
-  return (
-    <p className="board-card-meta">
-      {assignee_id && (
-        <span>
-          ผู้รับผิดชอบ <bdi>{labels.get(assignee_id) ?? "สมาชิก"}</bdi>
-        </span>
-      )}
-      {subtasks.total > 0 && (
-        <span>
-          งานย่อย {subtasks.done}/{subtasks.total}
-        </span>
-      )}
-    </p>
-  );
-}
-
-type MoreDoneProps = { shown: number; total: number; showMore: () => Promise<void> };
-
-function MoreDone({ shown, total, showMore }: MoreDoneProps) {
-  const [isLoading, setIsLoading] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const lastShown = useRef<HTMLElement>(undefined);
-
-  useLayoutEffect(() => {
-    const shownButton = button.current;
-    return () => {
-      // แสดงครบแล้วปุ่มหายไป ส่ง focus ให้การ์ดก่อนใบใหม่ เพื่ออ่านต่อจากเดิมได้
-      if (document.activeElement === shownButton) lastShown.current?.focus({ preventScroll: true });
-    };
-  }, []);
-
-  const load = async () => {
-    if (isLoading) return;
-    const links = button.current?.closest("section")?.querySelectorAll<HTMLElement>("li a");
-    lastShown.current = links?.[links.length - 1];
-    setIsLoading(true);
-    await showMore();
-    setIsLoading(false);
-  };
-
-  return (
-    <>
-      <p>
-        แสดง {shown} จาก {total} ใบ
-      </p>
-      <button
-        ref={button}
-        type="button"
-        className="button board-more"
-        aria-disabled={isLoading}
-        onClick={() => void load()}
-      >
-        {isLoading ? "กำลังโหลด" : "ดูเพิ่ม"}
-      </button>
-    </>
-  );
 }

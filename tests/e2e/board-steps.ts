@@ -72,3 +72,14 @@ export const loseNextResponse = (page: Page, url: string) =>
     },
     { times: 1 },
   );
+
+export const panel = (page: Page) => page.locator("dialog.card-panel");
+export const cardLink = (page: Page, title: string) =>
+  page.getByRole("link", { name: title, exact: true });
+export const inPanel = (page: Page, name: string) =>
+  panel(page).getByRole("button", { name, exact: true });
+export async function openCard(page: Page, title: string): Promise<void> {
+  await cardLink(page, title).click();
+  await expect(panel(page).getByRole("heading", { name: title })).toBeVisible();
+  await expect(inPanel(page, "ย้ายไป")).toBeVisible();
+}
