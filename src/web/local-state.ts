@@ -30,7 +30,7 @@ export function clearDraft(): void {
   attempt(() => sessionStorage.removeItem(DRAFT));
 }
 
-function attempt<T>(work: () => T): T | undefined {
+export function attempt<T>(work: () => T): T | undefined {
   try {
     return work();
   } catch {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { INVITE_PATH } from "../../domain/invites.ts";
 import { safeNextPath } from "../../domain/next-path.ts";
 import type { Me } from "../api.ts";
 import { PageHeading } from "../components/page-heading.tsx";
@@ -24,7 +25,14 @@ export function SignInPage({ url, me }: { url: URL; me: Me | null }) {
   return (
     <main className="narrow">
       <PageHeading title="ShipRoom" />
-      <p>บอร์ดสปรินต์ของคุณกับ agent</p>
+      {next === INVITE_PATH ? (
+        <>
+          <p>คุณได้รับคำเชิญ เข้าสู่ระบบด้วยบัญชี Google ที่ได้รับเชิญ</p>
+          <p>ถ้า Google ไม่ยอมให้เข้า ให้เปิดลิงก์คำเชิญใน Safari หรือ Chrome</p>
+        </>
+      ) : (
+        <p>บอร์ดสปรินต์ของคุณกับ agent</p>
+      )}
       {error && (
         <p role="alert" className="error">
           {ERRORS.get(error) ?? FAILED}
