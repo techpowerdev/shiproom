@@ -37,7 +37,7 @@ async function teamOfTwo(owner: User, browser: Browser) {
   await member.page.goto(url);
   await googleLink(member.page).click();
   await joinButton(member.page).click();
-  await expect(member.page.getByRole("heading", { name: "ทีมแมว" })).toBeVisible();
+  await expect(member.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
   await owner.page.reload();
   await expect(owner.page.getByText(person.email)).toBeVisible();
   return { member, person, url };
@@ -83,12 +83,12 @@ test("เชิญ ล็อกอิน แล้วเข้าร่วม �
   await expect(page.getByRole("list", { name: "รายชื่อสมาชิก" })).not.toContainText("มานี");
 
   await joinButton(guest.page).click();
-  await expect(guest.page.getByRole("heading", { name: "ทีมแมว" })).toBeVisible();
+  await expect(guest.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
   await expect(guest.page.getByText("บทบาทของคุณ: สมาชิก")).toBeVisible();
   expect(requested.join("\n")).not.toContain(token);
 
   await guest.page.goto(url);
-  await expect(guest.page.getByRole("heading", { name: "ทีมแมว" })).toBeVisible();
+  await expect(guest.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
 });
 
 test("ทำทั้งเส้นทางของเจ้าของด้วยคีย์บอร์ด (AC-15)", async ({ page, user }) => {
@@ -181,7 +181,7 @@ test("บัญชีที่อีเมลไม่ตรงไม่เห�
   await guest.chooseAtGoogle({ email });
   await googleLink(guest.page).click();
   await joinButton(guest.page).click();
-  await expect(guest.page.getByRole("heading", { name: "ทีมแมว" })).toBeVisible();
+  await expect(guest.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
 });
 
 test("ออกจากระบบตามปกติแล้วคำเชิญไม่ค้างให้คนถัดไป", async ({ browser, page, user }) => {
@@ -220,7 +220,7 @@ test("เบราว์เซอร์ที่ปิดที่เก็บ�
   await expect(guest.page.getByRole("heading", { name: "เปิดลิงก์คำเชิญเดิมอีกครั้ง" })).toBeVisible();
   await guest.page.goto(url);
   await joinButton(guest.page).click();
-  await expect(guest.page.getByRole("heading", { name: "ทีมแมว" })).toBeVisible();
+  await expect(guest.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
 });
 
 test("คำตอบของการเข้าร่วมหาย กดอีกครั้งแล้วเข้าได้ (AC-6)", async ({ browser, page, user }) => {
@@ -242,7 +242,7 @@ test("คำตอบของการเข้าร่วมหาย กด�
   await joinButton(guest.page).click();
   await expect(guest.page.getByRole("alert")).toContainText("ลองใหม่");
   await joinButton(guest.page).click();
-  await expect(guest.page.getByRole("heading", { name: "ทีมแมว" })).toBeVisible();
+  await expect(guest.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
 });
 
 test("เจ้าของเอาสมาชิกออก แล้วลิงก์เดิมพากลับเข้ามาไม่ได้ (AC-7, AC-8)", async ({ browser, page, user }) => {
@@ -311,7 +311,7 @@ test("สมาชิกออกเองแล้วไป /welcome หรื�
   await other.page.getByRole("link", { name: "สมาชิก" }).click();
   await other.page.getByRole("button", { name: "ออกจากองค์กร" }).click();
   await other.page.getByRole("dialog").getByRole("button", { name: "ออกจากองค์กร" }).click();
-  await expect(other.page.getByRole("heading", { name: "ทีมของฉัน" })).toBeVisible();
+  await expect(other.page.getByRole("heading", { name: "ทีมของฉัน", exact: true })).toBeVisible();
 });
 
 test("รายการเปลี่ยนไปก่อนแล้ว บอกและอ่านใหม่ ไม่พาออกจากหน้า", async ({ browser, page, user }) => {
@@ -440,7 +440,7 @@ test("เข้าร่วม เอาออก และออกเอง �
     await guest.page.keyboard.press("Enter");
     await pressTabUntil(guest.page, /^เข้าร่วม$/);
     await guest.page.keyboard.press("Enter");
-    await expect(guest.page.getByRole("heading", { name: "ทีมแมว" })).toBeFocused();
+    await expect(guest.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeFocused();
     guests.push(guest);
   }
 
@@ -492,7 +492,7 @@ test("ลิงก์ที่ถูกใช้แล้วหายจาก�
   await guest.page.goto(url);
   await googleLink(guest.page).click();
   await joinButton(guest.page).click();
-  await expect(guest.page.getByRole("heading", { name: "ทีมแมว" })).toBeVisible();
+  await expect(guest.page.getByRole("heading", { name: "ทีมแมว", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: `ยกเลิก ${email}` }).click();
   await expect(page.getByText("รายการเปลี่ยนไปแล้ว")).toBeVisible();
@@ -532,7 +532,7 @@ test("วางลิงก์ใหม่ระหว่างรอเข้�
   await accepted;
   await guest.page.reload();
   await joinButton(guest.page).click();
-  await expect(guest.page.getByRole("heading", { name: "ทีมหมา" })).toBeVisible();
+  await expect(guest.page.getByRole("heading", { name: "ทีมหมา", exact: true })).toBeVisible();
 });
 
 test("ลิงก์ถูกยกเลิกตอนกดเข้าร่วม บอกเหตุผลและ focus ที่หัวข้อ (AC-5)", async ({ browser, page, user }) => {
