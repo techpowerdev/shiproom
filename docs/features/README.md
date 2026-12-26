@@ -10,6 +10,7 @@
 | [questions](questions/README.md) | FR-06 | M3 |
 | [requests](requests/README.md) | FR-07 | M3 |
 | [dashboard](dashboard/README.md) | FR-08 | M4 |
+| [operations](operations/README.md) | NFR-06 | M3 |
 
 สเปกย่อยเขียนก่อนเริ่มทำแต่ละตัว ไม่เขียนล่วงหน้าทั้งหมด เพราะสิ่งที่เรียนรู้จากช่วงก่อนจะเปลี่ยนช่วงถัดไป
 
