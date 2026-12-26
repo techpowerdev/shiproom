@@ -40,7 +40,9 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
         aria-expanded={isOpen}
         aria-controls={isOpen ? panelId : undefined}
         onClick={() => {
-          openedAt.current = location.href;
+          // Safari ไม่ย้าย focus มาที่ปุ่มเองเมื่อคลิก หัวข้อที่โหลดเสร็จทีหลังจึงแย่ง focus แล้วเมนูปิด
+          button.current?.focus();
+          openedAt.current = currentPage();
           setIsOpen(!isOpen);
         }}
       >
@@ -55,7 +57,7 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
             if (!(event.target as Element).closest("a")) return;
             setIsOpen(false);
             // หน้าไม่เปลี่ยน จึงไม่มีหัวข้อใหม่มารับ focus
-            if (location.href === openedAt.current) button.current?.focus();
+            if (currentPage() === openedAt.current) button.current?.focus();
           }}
         >
           {children}
@@ -64,3 +66,6 @@ export function Menu({ label, name, className = "", children }: MenuProps) {
     </div>
   );
 }
+
+// หน้าเดียวกันแม้ query, hash หรือ "/" ท้ายต่างกัน
+const currentPage = () => location.pathname.replace(/\/$/, "");

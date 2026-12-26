@@ -343,6 +343,11 @@ test("เมนูที่เปิดระหว่างโหลดไม�
   await page.getByRole("link", { name: "ทีมหนึ่ง" }).click();
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await expect(button).toBeFocused();
+
+  await page.goto(`${page.url()}?from=link#top`);
+  await button.click();
+  await page.getByRole("link", { name: "ทีมหนึ่ง" }).click();
+  await expect(button).toBeFocused();
 });
 
 test("เปิดหน้าล็อกอินทั้งที่ล็อกอินแล้ว ไปหน้าที่ตั้งใจไว้ (AC-1)", async ({ page, user }) => {
@@ -377,4 +382,35 @@ test("องค์กรในรายชื่อที่เข้าไม�
   await expect(page.getByRole("button", { name: "เลือกองค์กร" })).toBeVisible();
   await page.getByRole("link", { name: "ไปองค์กรของฉัน" }).click();
   await expect(page).toHaveURL(url);
+});
+
+test("สลับแท็บระหว่างโหลด แล้วเน็ตหลุด ไม่ทำให้หน้าค้าง", async ({ page }) => {
+  let calls = 0;
+  let finish = () => {};
+  const held = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route("**/api/v1/me", async (route) => {
+    if (++calls > 1) return route.abort();
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.getByText("กำลังโหลด")).toBeVisible();
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  finish();
+  await expect(page).toHaveURL("/sign-in");
+});
+
+test("เปลี่ยนบัญชีในอีกแท็บแล้วกลับมา เห็นข้อมูลของบัญชีใหม่", async ({ page, user }) => {
+  await user.signIn({ name: "คนแรก" });
+  await user.createOrg("ของคนแรก");
+  const otherTab = new User(await page.context().newPage());
+  await user.expireSession();
+  await otherTab.signIn({ name: "คนที่สอง" });
+  await expect(otherTab.page).toHaveURL("/welcome");
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  await expect(page).toHaveURL("/welcome");
+  await expect(page.getByRole("button", { name: "บัญชี คนที่สอง" })).toBeVisible();
+  await expect(page.getByText("ของคนแรก")).toBeHidden();
 });

@@ -17,11 +17,16 @@ export function App() {
   const [session, setSession] = useState<Session>({ status: "loading", me: null });
 
   const latestRequest = useRef(0);
+  const pendingLoads = useRef(0);
   const userId = useRef<string>(undefined);
 
   const load = useCallback(async ({ isBackground = false } = {}) => {
+    // ไม่แซงการโหลดที่มีคนรอผลอยู่ ไม่อย่างนั้นถ้าตัวนี้ล้มเหลว ผลที่สำเร็จจะหายไปด้วย
+    if (isBackground && pendingLoads.current > 0) return;
     const request = ++latestRequest.current;
+    if (!isBackground) pendingLoads.current++;
     const loaded = await readSession();
+    if (!isBackground) pendingLoads.current--;
     if (request !== latestRequest.current) return;
     if (loaded.status === "error" && isBackground) return;
 
