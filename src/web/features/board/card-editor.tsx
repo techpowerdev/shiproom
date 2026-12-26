@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { parseCardDetail, parseCardTitle } from "../../../domain/cards.ts";
 import { isBlank } from "../../../domain/text.ts";
 import { TextField } from "../../components/text-field.tsx";
@@ -35,7 +35,8 @@ export function CardEditor({ initial, isGone, onDirtyChange, onSave, onClose }: 
   useEffect(() => {
     if (latest) conflict.current?.focus();
   }, [latest]);
-  useEffect(() => {
+  // บอกแผงก่อนวาดจอ กดปิดทันทีหลังพิมพ์จึงยังถามก่อนทิ้ง
+  useLayoutEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);
   }, [isDirty, onDirtyChange]);

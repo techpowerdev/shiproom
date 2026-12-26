@@ -42,8 +42,10 @@ export function Dialog(props: DialogProps) {
         const dialog = event.currentTarget;
         if (dialog.open || !dialog.isConnected) return;
         // เบราว์เซอร์ปิดเองเมื่อกด Escape ซ้ำ แต่ระหว่างทำต้องเปิดไว้ให้เห็นผล
-        if (isBusy) dialog.showModal();
-        else onClose();
+        if (isBusy) {
+          dialog.showModal();
+          onBlockedClose?.();
+        } else onClose();
       }}
     >
       {lead}

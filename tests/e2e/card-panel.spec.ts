@@ -165,6 +165,28 @@ test("ปิดทั้งที่ยังไม่บันทึก ถา�
   await expect(panel(page)).toBeHidden();
 });
 
+test("ปิดทันทีหลังพิมพ์ หรือเบราว์เซอร์ปิดเอง ยังถามก่อนทิ้ง", async ({ page, user }) => {
+  await openNewCard(user);
+  await inPanel(page, "แก้ชื่อและรายละเอียด").click();
+  const detail = panel(page).getByLabel("รายละเอียด");
+  const question = panel(page).getByRole("alert");
+  // ปิดในจังหวะเดียวกับที่พิมพ์ ก่อนเบราว์เซอร์ได้ทำอย่างอื่น
+  await page.evaluate(`(async () => {
+    const field = document.querySelector("#edit-detail");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "พิมพ์ค้างไว้");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await null;
+    field.closest("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+  })()`);
+  await expect(question).toContainText("ยังไม่ได้บันทึกที่พิมพ์ไว้");
+  await inPanel(page, "กลับไปแก้ต่อ").click();
+  await expect(question).toHaveCount(0);
+  // กด Escape ซ้ำแล้วเบราว์เซอร์อาจปิดกล่องเองโดยไม่ถามหน้าเว็บก่อน
+  await page.evaluate("document.querySelector('.card-panel').close()");
+  await expect(question).toContainText("ยังไม่ได้บันทึกที่พิมพ์ไว้");
+  await expect(detail).toHaveValue("พิมพ์ค้างไว้");
+});
+
 test("คนอื่นแก้ไปก่อน เห็นค่าล่าสุด ที่พิมพ์ไม่หาย แล้วเลือกได้ (AC-3)", async ({ browser, page, user }) => {
   await openNewCard(user);
   const member = await addMember(browser, page);

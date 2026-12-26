@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MAX_SUBTASKS_PER_COMMAND, parseSubtaskTitles } from "../../../domain/cards.ts";
 import type { Subtask } from "./api.ts";
 
@@ -97,7 +97,8 @@ function AddSubtasks({ isLocked, onAdd, onDirtyChange }: AddSubtasksProps) {
   const input = useRef<HTMLTextAreaElement>(null);
 
   const isDirty = text.trim() !== "";
-  useEffect(() => {
+  // บอกแผงก่อนวาดจอ กดปิดทันทีหลังพิมพ์จึงยังถามก่อนทิ้ง
+  useLayoutEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);
   }, [isDirty, onDirtyChange]);
