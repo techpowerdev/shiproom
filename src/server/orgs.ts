@@ -1,15 +1,16 @@
 import { Hono } from "hono";
 import type pg from "pg";
 import { createOrganization } from "../db/accounts.ts";
+import { listProjects } from "../db/projects.ts";
 import { withOrg } from "../db/with-org.ts";
 import { createOrgBlock, MAX_CREATED_ORGS, parseOrgName } from "../domain/organizations.ts";
 import { readField } from "./body.ts";
 import type { Config } from "./config.ts";
 import { ApiError } from "./errors.ts";
+import { readIdempotencyKey } from "./idempotency.ts";
 import { memberRoutes } from "./members.ts";
+import { projectRoutes } from "./projects.ts";
 import type { AppEnv } from "./types.ts";
-
-const CREATE_KEY = /^[\x21-\x7e]{1,100}$/;
 
 export function orgRoutes({ config, pool }: { config: Config; pool: pg.Pool }) {
   const routes = new Hono<AppEnv>();
@@ -20,10 +21,7 @@ export function orgRoutes({ config, pool }: { config: Config; pool: pg.Pool }) {
     if (createOrgBlock(user, config.allowedOwnerEmails) === "not_allowed") {
       throw new ApiError("FORBIDDEN", "บัญชีนี้ยังไม่ได้รับอนุญาตให้สร้างองค์กร");
     }
-    const createKey = c.req.header("Idempotency-Key") ?? "";
-    if (!CREATE_KEY.test(createKey)) {
-      throw new ApiError("VALIDATION_FAILED", "ต้องมี Idempotency-Key ไม่เกิน 100 ตัวอักษร");
-    }
+    const createKey = readIdempotencyKey(c);
     const name = parseOrgName(await readField(c, "name"));
     if (!name) throw new ApiError("VALIDATION_FAILED", "ใส่ชื่อองค์กร 1–80 ตัวอักษร");
 
@@ -52,12 +50,13 @@ export function orgRoutes({ config, pool }: { config: Config; pool: pg.Pool }) {
         "SELECT id, name, time_zone FROM public.organizations WHERE id = $1",
         [context.orgId],
       );
-      return { ...rows[0], role: context.role };
+      return { ...rows[0], role: context.role, projects: await listProjects(context) };
     });
     return c.json(org);
   });
 
   routes.route("/", memberRoutes({ config, pool }));
+  routes.route("/", projectRoutes({ pool }));
 
   return routes;
 }

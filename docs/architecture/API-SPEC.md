@@ -11,7 +11,7 @@
 - **ยืนยันตัวตน:** เว็บใช้คุกกี้ล็อกอิน, MCP ใช้ `Authorization: Bearer <agent token>`
 - **แบ่งหน้า:** `?limit=50&cursor=...` ตอบกลับพร้อม `next_cursor` ใช้กับประวัติและการ์ดที่เสร็จแล้ว
 - **จำกัดความถี่:** 300 ครั้งต่อนาทีต่อผู้ใช้, 120 ครั้งต่อนาทีต่อ agent, 1,000 ครั้งต่อนาทีต่อองค์กร และ เส้นทางล็อกอินด้วย Google 20 ครั้งต่อนาทีต่อ IP และคำขอที่ session ใช้ไม่ได้ 60 ครั้งต่อนาทีต่อ IP เกินแล้วตอบ `429` พร้อม `Retry-After`
-- **กันคำสั่งซ้ำ:** คำสั่งที่สร้างข้อมูลรับ `Idempotency-Key` ผลเดิมเก็บไว้ 24 ชั่วโมง (การสร้างองค์กรจำไว้ตลอดอายุขององค์กร) ส่วนการติ๊กระบุค่าปลายทาง (`done: true`) ส่งซ้ำได้โดยไม่เปลี่ยนผล เครื่องมือ MCP ที่สร้างข้อมูล (`add_subtasks`, `ask_question`, `fail_qa`, `plan_request`) รับ `request_key` แบบเดียวกัน และ `next_action` ที่ส่งซ้ำได้การ์ดที่ทำค้างใบเดิม (BR-14)
+- **กันคำสั่งซ้ำ:** คำสั่งที่สร้างข้อมูลรับ `Idempotency-Key` ผลเดิมเก็บไว้ 24 ชั่วโมง (การสร้างองค์กรและการ์ดจำไว้ตลอดอายุของสิ่งนั้น ส่วนการสร้างโปรเจกต์ไม่ใช้คีย์ เพราะรหัสโปรเจกต์ไม่ซ้ำอยู่แล้ว) ส่วนการติ๊กระบุค่าปลายทาง (`done: true`) ส่งซ้ำได้โดยไม่เปลี่ยนผล เครื่องมือ MCP ที่สร้างข้อมูล (`add_subtasks`, `ask_question`, `fail_qa`, `plan_request`) รับ `request_key` แบบเดียวกัน และ `next_action` ที่ส่งซ้ำได้การ์ดที่ทำค้างใบเดิม (BR-14)
 - **เปลี่ยนเวอร์ชัน:** หน้าเว็บมากับเซิร์ฟเวอร์ จึงเปลี่ยนพร้อมกันได้ ส่วนเครื่องมือ MCP เพิ่มได้ แต่ห้ามเปลี่ยนชื่อหรือลบโดยไม่แจ้งผู้ใช้ล่วงหน้า 30 วัน
 
 ## 2. ข้อผิดพลาด
@@ -51,7 +51,7 @@
 | POST | `/api/v1/auth/sign-out` | ออกจากระบบ | ล็อกอินแล้ว | `accounts/001` |
 | GET | `/api/v1/me` | ข้อมูลตัวเองและองค์กรที่อยู่ | ล็อกอินแล้ว | `accounts/001` |
 | POST | `/api/v1/orgs` | สร้างองค์กร | อีเมลที่อนุญาต | `accounts/001` |
-| GET | `/api/v1/orgs/:org` | ชื่อองค์กรและบทบาทของตัวเอง | สมาชิก | `accounts/001` |
+| GET | `/api/v1/orgs/:org` | ชื่อองค์กร บทบาทของตัวเอง และรายการโปรเจกต์ | สมาชิก | `accounts/001`, `board/001` |
 | GET | `/api/v1/orgs/:org/members` | รายชื่อสมาชิก | สมาชิก | `accounts/002` |
 | DELETE | `/api/v1/orgs/:org/members/:user` | เอาสมาชิกออก หรือออกเอง | เจ้าของ หรือตัวเอง | `accounts/002` |
 | GET | `/api/v1/orgs/:org/invites` | คำเชิญที่รออยู่ | เจ้าของ | `accounts/002` |
@@ -62,7 +62,7 @@
 | POST | `/api/v1/orgs/:org/projects` | สร้างโปรเจกต์ | เจ้าของ | `board/001` |
 | GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ดทั้งใบ | สมาชิก | `board/001` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no/events` | ประวัติการ์ด | สมาชิก | `board/003` |
-| POST | `/api/v1/orgs/:org/projects/:project/actions/:name` | ทำหนึ่งคำสั่ง | ตามคำสั่ง | ตามตารางล่าง |
+| POST | `/api/v1/orgs/:org/projects/:project/actions/:name` | ทำหนึ่งคำสั่ง แต่ละคำสั่งลงทะเบียนเป็น path ของตัวเอง | ตามคำสั่ง | ตามตารางล่าง |
 | GET | `/api/v1/orgs/:org/projects/:project/live` | อัปเดตสด (SSE) | สมาชิก | `board/004` |
 | GET | `/api/v1/orgs/:org/dashboard` | ภาพรวมทุกโปรเจกต์ | สมาชิก | `dashboard/001` |
 | POST | `/api/v1/orgs/:org/projects/:project/agents` | เพิ่ม agent คืน token ครั้งเดียว | เจ้าของ | `agent-mcp/001` |
@@ -81,7 +81,7 @@
 | ลิสต์ | `create_list`, `delete_list` | สมาชิก | – | `sprints/003` |
 | คำขอ | `create_request`, `delete_request`, `send_request_to_agent`, `plan_request` | สมาชิก | BR-12 | `requests/001` |
 | คำถาม | `answer_question`, `approve_subtasks` | สมาชิก | BR-16, BR-17 | `questions/001`, `questions/002` |
-| โปรเจกต์ | `update_project` | เจ้าของ | BR-17 | `board/001` |
+| โปรเจกต์ | `update_project` | เจ้าของ | BR-17 | `board/001` (ชื่อ), `questions/002` (อนุมัติงานย่อยก่อน) |
 
 ## 4. เครื่องมือ MCP
 
