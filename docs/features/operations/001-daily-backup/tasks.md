@@ -2,13 +2,13 @@
 
 สเปก: [spec.md](spec.md) | ออกแบบ: [design.md](design.md)
 
-เริ่มได้เมื่อ `spec.md` เป็น `Approved` ทำใน PR เดียว
+ทำใน PR เดียว
 
-- [ ] **T1:** `setup-backup-role.sql` และเตรียมบัญชีในฐานข้อมูลทดสอบ (AC-6, AC-7, AC-15) ตรวจโดย: เทสต์สิทธิ์
-- [ ] **T2:** คำสั่งกู้คืน (AC-11, AC-13, AC-14) ต้องทำหลัง: T1 ตรวจโดย: เทสต์เทียบกับต้นทาง
-- [ ] **T3:** คำสั่งสำรอง ลองกู้ เข้ารหัส และส่ง (AC-1, AC-2, AC-3, AC-4, AC-5, AC-10) ต้องทำหลัง: T2 ตรวจโดย: เทสต์กับตัวแทนที่เก็บ
-- [ ] **T4:** `backup.yml` การตรวจ workflow ใน `check_repo.py` และเครื่องมือที่ CI ต้องใช้ (AC-1, AC-9) ต้องทำหลัง: T3 ตรวจโดย: CI
-- [ ] **T5:** เขียนวิธีตั้งค่าใน DEPLOYMENT วิธีกู้ใน RUNBOOK และอัปเดต `.env.example`, SECURITY, DATABASE-SCHEMA, ARCHITECTURE, ADR-0004, TEST-PLAN, IMPLEMENTATION-PLAN และ NFR-06 ใน PRD ต้องทำหลัง: T4 ตรวจโดย: อ่านทวนทีละขั้น
+- [x] **T1:** `setup-backup-role.sql` และเตรียมบัญชีในฐานข้อมูลทดสอบ (AC-6, AC-7, AC-15) ตรวจโดย: เทสต์สิทธิ์
+- [x] **T2:** คำสั่งกู้คืน (AC-11, AC-13, AC-14) ต้องทำหลัง: T1 ตรวจโดย: เทสต์เทียบกับต้นทาง
+- [x] **T3:** คำสั่งสำรอง ลองกู้ เข้ารหัส และส่ง (AC-1, AC-2, AC-3, AC-4, AC-5, AC-10) ต้องทำหลัง: T2 ตรวจโดย: เทสต์กับตัวแทนที่เก็บ
+- [x] **T4:** `backup.yml` การตรวจ workflow ใน `check_repo.py` และเครื่องมือที่ CI ต้องใช้ (AC-1, AC-9) ต้องทำหลัง: T3 ตรวจโดย: CI
+- [x] **T5:** เขียนวิธีตั้งค่าใน DEPLOYMENT วิธีกู้ใน RUNBOOK และอัปเดต `.env.example`, SECURITY, DATABASE-SCHEMA, ARCHITECTURE, ADR-0004, TEST-PLAN, IMPLEMENTATION-PLAN และ NFR-06 ใน PRD ต้องทำหลัง: T4 ตรวจโดย: อ่านทวนทีละขั้น
 
 ### ก่อนรวมเข้า `develop`
 

@@ -34,7 +34,12 @@ async function runAs(url: string, work: (client: pg.Client) => Promise<void>) {
 /** สร้างฐานข้อมูลในเครื่องพร้อมบัญชีและ migration ถ้า reset จะลบของเดิมก่อน */
 export async function prepareLocalDatabase(
   adminUrl: string,
-  database: "shiproom_dev" | "shiproom_test" | "shiproom_test_migrate" | "shiproom_test_e2e",
+  database:
+    | "shiproom_dev"
+    | "shiproom_test"
+    | "shiproom_test_migrate"
+    | "shiproom_test_backup"
+    | "shiproom_test_e2e",
   { reset }: { reset: boolean },
 ): Promise<LocalDatabase> {
   const url = new URL(adminUrl);

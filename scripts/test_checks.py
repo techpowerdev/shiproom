@@ -77,6 +77,34 @@ class ChecksTest(unittest.TestCase):
         problems = check_files([page, self.root / ".env.local", self.root / ".env.example"])
         self.assertEqual(len(problems), 2)
 
+    def check_workflow(self, name, text):
+        page = self.root / "workflows" / name
+        page.parent.mkdir(exist_ok=True)
+        page.write_text(text, encoding="utf-8")
+        return len(check_files([page]))
+
+    def test_backup_workflow_in_repo_passes(self):
+        folder = Path(__file__).parent.parent / ".github/workflows"
+        self.assertIn(folder / "backup.yml", list(folder.iterdir()))
+        self.assertEqual(check_files(sorted(folder.iterdir())), [])
+
+    def test_backup_workflow_rejects_other_triggers_and_leaks(self):
+        good = "on:\n  schedule:\n    - cron: x\n  workflow_dispatch:\njobs:\n  a:\n"
+        self.assertEqual(self.check_workflow("backup.yml", good), 0)
+        self.assertEqual(self.check_workflow("backup.yml", good.replace("jobs", "  push:\njobs")), 1)
+        self.assertEqual(self.check_workflow("backup.yml", "on: [push, schedule]\n"), 1)
+        for extra in ("    services:\n", "    with: { cache: npm }\n", "    uses: actions/upload-artifact@x\n"):
+            self.assertEqual(self.check_workflow("backup.yml", good + extra), 1)
+
+    def test_other_workflows_cannot_reach_backup_secrets(self):
+        self.assertEqual(self.check_workflow("ci.yml", "on: pull_request\njobs:\n  a: {}\n"), 0)
+        self.assertEqual(self.check_workflow("ci.yml", "on: push\njobs: { a: { environment: backup } }\n"), 1)
+        self.assertEqual(self.check_workflow("x.yaml", "on: pull_request_target\n"), 1)
+        self.assertEqual(self.check_workflow("x.yaml", "on:\n  workflow_run:\n"), 1)
+
+    def test_backup_files_are_secret(self):
+        self.assertEqual(len(check_files([Path("a.tar.age"), Path("b.dump"), Path("c.key")])), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

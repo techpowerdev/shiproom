@@ -44,6 +44,40 @@
 
 **Migration บน staging:** รันท้ายขั้น build ถ้าไม่ผ่าน Render จะไม่ deploy และรุ่นเดิมทำงานต่อ รุ่นเดิมจึงต้องใช้กับโครงใหม่ได้เสมอ ตามกติกาเพิ่มก่อนลบทีหลัง
 
+## ตั้งงานสำรองข้อมูล
+
+ทำโดยเจ้าของโปรเจกต์ ครั้งเดียวต่อฐานข้อมูล งานนี้รันทุกคืนราว 02:17 ตามเวลาไทย
+
+**ก่อนรวม PR ที่เพิ่ม `backup.yml`**
+
+1. **GitHub:** เปิด [Settings > Environments](https://github.com/techpowerdev/shiproom/settings/environments) สร้างชื่อ `backup` เลือก Deployment branches and tags เป็น **Selected branches and tags** แล้วเพิ่ม `develop` อย่างเดียว ไม่ตั้ง required reviewers เพราะงานจะค้างรอทุกคืน
+
+**หลังรวมแล้ว**
+
+2. **กุญแจ:** ติดตั้ง [`age`](https://github.com/FiloSottile/age#installation) ในเครื่องของคุณ แล้วรัน `age-keygen -o shiproom-backup.key` เก็บไฟล์นี้สองที่ เช่น ที่เก็บรหัสผ่านและสื่อที่แยกจากเครื่อง ถ้าหาย สำเนาทั้งหมดเปิดไม่ได้ ห้ามส่งในแชตหรือใส่ใน GitHub ส่วนบรรทัด `Public key: age1...` ใช้ในข้อ 5
+3. **Neon:** เปิด SQL Editor ของฐานข้อมูลที่ใช้อยู่ คัดลอก [`setup-backup-role.sql`](../../src/db/setup-backup-role.sql) ไปวาง เปลี่ยน `CHANGE_ME_BACKUP` ในบรรทัด `v_password` เป็นรหัสสุ่มอย่างน้อย 32 ตัว ใช้แค่ตัวอักษรอังกฤษกับตัวเลข แล้วกด Run
+4. **Cloudflare R2:** เปิดยืนยันตัวตนสองชั้นให้บัญชีก่อน แล้วสมัคร R2
+   - สร้าง bucket ใหม่ที่ใช้กับงานนี้อย่างเดียว เลือก Location เป็น Asia-Pacific และไม่เปิด public access
+   - ใน Settings ของ bucket เพิ่ม **Bucket lock rule** 30 วัน และ **Object lifecycle rule** ให้ลบเมื่อครบ 31 วัน ทั้งสองข้อไม่ใส่ prefix
+   - สร้าง API token สิทธิ์ **Object Read & Write** เฉพาะ bucket นี้ ห้ามใช้ชนิด Admin
+   - ตั้งการแจ้งเตือนการใช้งานของ R2
+5. **GitHub:** ใน environment `backup` ใส่ค่าต่อไปนี้
+
+   | ชนิด | ชื่อ | ค่า |
+   |---|---|---|
+   | Secret | `BACKUP_DATABASE_URL` | ที่อยู่แบบไม่มี `-pooler` ใช้ชื่อ `shiproom_backup` กับรหัสจากข้อ 3 |
+   | Secret | `BACKUP_S3_ENDPOINT` | `https://<รหัสบัญชี>.r2.cloudflarestorage.com` |
+   | Secret | `BACKUP_S3_ACCESS_KEY_ID` | จากข้อ 4 |
+   | Secret | `BACKUP_S3_SECRET_ACCESS_KEY` | จากข้อ 4 |
+   | Variable | `BACKUP_S3_BUCKET` | ชื่อ bucket |
+   | Variable | `BACKUP_AGE_RECIPIENT` | กุญแจสาธารณะ `age1...` จากข้อ 2 |
+6. เปิด [Actions > backup](https://github.com/techpowerdev/shiproom/actions/workflows/backup.yml) กด Run workflow บน `develop` ต้องเป็นสีเขียวและมีไฟล์ใหม่ใน bucket
+7. ซ้อมกู้ตาม [RUNBOOK](RUNBOOK.md#ซ้อมกู้)
+
+ห้ามลดอายุ log ของ Actions ต่ำกว่า 32 วัน เพราะการกู้ต้องใช้ SHA-256 จาก log
+
+GitHub ส่งอีเมลเมื่อรอบอัตโนมัติล้มเหลวถึงคนที่แก้เวลาใน `backup.yml` ล่าสุด ถ้าคนอื่นแก้บรรทัดนั้น อีเมลจะไปหาคนนั้นแทน
+
 ## กิ่งและรุ่น
 
 - `develop` คือที่รวมงาน ทุกงานเข้าด้วย PR แบบ squash

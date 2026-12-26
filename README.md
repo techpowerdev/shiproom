@@ -34,4 +34,6 @@ npm run dev        # เปิด http://localhost:3000
 
 ถ้าบัญชีผู้ดูแล Postgres ไม่ใช่ `postgres` กับรหัส `test` ให้แก้ `LOCAL_ADMIN_DATABASE_URL` ใน `.env` ก่อน ส่วน `npm test` และ `npm run test:e2e` ลบและสร้างฐานข้อมูลที่ชื่อขึ้นต้นด้วย `shiproom_test` ใหม่ทุกครั้ง
 
+เทสต์ใน `tests/backup` ต้องมี Docker, [`age`](https://github.com/FiloSottile/age) และ `aws` CLI ถ้าไม่มีจะถูกข้ามในเครื่อง แต่ CI รันเสมอ
+
 คำสั่งทั้งหมดอยู่ใน [AGENTS.md](AGENTS.md#คำสั่ง)

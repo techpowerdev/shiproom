@@ -3,6 +3,11 @@
 .env.*
 !.env.example
 
+# Backup
+*.age
+*.dump
+*.key
+
 # OS / editor
 .DS_Store
 Thumbs.db
