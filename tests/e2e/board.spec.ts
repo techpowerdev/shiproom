@@ -461,14 +461,39 @@ test("เน็ตหลุดกลางคำตอบของบอร์�
   await expect(page.getByText("ทำเมนู")).toBeVisible();
 });
 
-test("เปลี่ยนบัญชีจากหน้าต่างอื่นแล้ว ไม่เพิ่มการ์ดในชื่อของอีกคน", async ({ browser, page, user }) => {
+test("เปลี่ยนบัญชีจากหน้าต่างอื่นแล้ว ไม่ส่งคำสั่งในชื่อของอีกคน", async ({ browser, page, user }) => {
   await openNewBoard(user);
   const member = await addMember(browser, page);
-  await button(page, "เพิ่มการ์ด").click();
-  await titleField(page).fill("งานของเจ้าของ");
-  await page.context().addCookies(await member.page.context().cookies("http://localhost:3100"));
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.getByRole("button", { name: "บัญชี มานี" })).toBeVisible();
-  await expect(page.getByText("ยังไม่มีการ์ด")).toHaveCount(4);
+  const boardUrl = page.url();
+  const [mine, theirs] = await Promise.all(
+    [page, member.page].map((tab) => tab.context().cookies("http://localhost:3100")),
+  );
+  const posted: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") posted.push(request.url());
+  });
+  const forms = [
+    async () => {
+      await button(page, "เพิ่มการ์ด").click();
+      await titleField(page).fill("งานของเจ้าของ");
+    },
+    async () => {
+      await button(page, "เปลี่ยนชื่อ").click();
+      await page.getByRole("dialog").getByLabel("ชื่อโปรเจกต์").fill("ชื่อใหม่");
+    },
+    async () => {
+      await page.goto(boardUrl.replace("p/CAFE", "new-project"));
+      await page.getByLabel("ชื่อโปรเจกต์").fill("โปรเจกต์ใหม่");
+      await page.getByLabel("รหัสโปรเจกต์").fill("NEW");
+    },
+  ];
+  for (const fillForm of forms) {
+    await page.context().addCookies(mine ?? []);
+    await page.goto(boardUrl);
+    await fillForm();
+    await page.context().addCookies(theirs ?? []);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "บัญชี มานี" })).toBeVisible();
+  }
+  expect(posted).toEqual([]);
 });
