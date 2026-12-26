@@ -33,11 +33,11 @@ export function createApi({ config, pool }: { config: Config; pool: pg.Pool }) {
   api.route("/auth/google", googleRoutes({ pool, google, appUrl }));
 
   // ทุก endpoint ที่เพิ่มหลังบรรทัดนี้ต้องล็อกอินก่อนเสมอ
-  api.use(requireSession(pool));
   api.use(async (c, next) => {
     c.header("Cache-Control", "no-store");
     await next();
   });
+  api.use(requireSession(pool));
 
   api.post("/auth/sign-out", async (c) => {
     await endSession(pool, c.get("session").hash);

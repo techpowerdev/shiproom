@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeEach, expect, inject, test, vi } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
@@ -85,17 +86,21 @@ test("เชิญจนเข้าร่วม และทุกคนเห�
 test("token ไม่อยู่ในฐานข้อมูล log หรือคำตอบอื่น (AC-1)", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const { token } = await invite("mani@example.com");
-  const { rows } = await owner.query("SELECT i::text AS row FROM invites i WHERE org_id = $1", [
-    orgId,
-  ]);
+  const { rows } = await owner.query(
+    "SELECT i::text AS row, token_hash FROM invites i WHERE org_id = $1",
+    [orgId],
+  );
+  expect(rows[0].token_hash).toEqual(createHash("sha256").update(token).digest());
   const texts = [rows[0].row, await (await send(boss, "GET", `/orgs/${orgId}/invites`)).text()];
   for (const path of ["read", "accept"]) {
     const broken = await send(mani, "POST", `/invites/${path}`, `{"token":"${token}`);
     expect(broken.status).toBe(404);
     texts.push(await broken.text());
   }
+  await createInvite("ผิด@รูป@แบบ");
   texts.push(JSON.stringify(log.mock.calls));
   expect(texts.join("\n")).not.toContain(token);
+  expect(texts.at(-1)).not.toContain("ผิด@รูป");
   log.mockRestore();
 });
 
@@ -217,21 +222,32 @@ test("เว็บอื่นสั่งแทนไม่ได้ และ�
   expect((await send(mani, "GET", `/orgs/${orgId}`)).status).toBe(404);
 });
 
-test("session จบระหว่างคำขอได้ 401 ไม่ใช่สำเร็จ", async () => {
-  // หลังผ่านด่าน session แล้ว ลบ session ก่อนฟังก์ชันของคำเชิญทำงาน
+// แทรกก่อนคำสั่งที่มีคำนี้ ถ้าคืนค่า จะใช้แทนผลจากฐานข้อมูล
+function interceptQuery(text: string, before: () => Promise<unknown>) {
   const query = pg.Client.prototype.query;
-  const spy = vi.spyOn(pg.Client.prototype, "query").mockImplementation(async function (
+  return vi.spyOn(pg.Client.prototype, "query").mockImplementation(async function (
     this: pg.Client,
     ...args: unknown[]
   ) {
-    if (String(args[0]).includes("list_members")) {
-      await owner.query("DELETE FROM sessions WHERE user_id = $1", [bossUser.id]);
-    }
-    return Reflect.apply(query, this, args);
+    const replaced = String(args[0]).includes(text) ? await before() : undefined;
+    return replaced ?? Reflect.apply(query, this, args);
   } as never);
-  try {
-    expect((await send(boss, "GET", `/orgs/${orgId}/members`)).status).toBe(401);
-  } finally {
-    spy.mockRestore();
-  }
+}
+
+test("session จบระหว่างคำขอได้ 401 ไม่ใช่สำเร็จ", async () => {
+  const spy = interceptQuery("list_members", async () => {
+    await owner.query("DELETE FROM sessions WHERE user_id = $1", [bossUser.id]);
+  });
+  const response = await send(boss, "GET", `/orgs/${orgId}/members`);
+  spy.mockRestore();
+  expect(response.status).toBe(401);
+});
+
+test("ผลที่ไม่รู้จักจากฐานข้อมูลเป็นข้อผิดพลาด ไม่ใช่สำเร็จ", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const spy = interceptQuery("cancel_invite", async () => ({ rows: [{ result: "surprise" }] }));
+  const response = await send(boss, "DELETE", `/orgs/${orgId}/invites/${MISSING_ID}`);
+  spy.mockRestore();
+  log.mockRestore();
+  expect(response.status).toBe(500);
 });

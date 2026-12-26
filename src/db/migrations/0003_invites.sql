@@ -1,5 +1,6 @@
 -- คำเชิญและการเอาสมาชิกออก (accounts/002)
--- ย้อนกลับ: ลบฟังก์ชันในไฟล์นี้แล้วลบตาราง invites คำเชิญที่ค้างจะหาย แต่สมาชิกยังอยู่
+-- ย้อนกลับ: ลบตาราง invites แล้วจึงลบฟังก์ชันในไฟล์นี้ เพราะ CHECK ของตารางใช้ normalize_email
+-- คำเชิญที่ค้างจะหาย แต่สมาชิกยังอยู่
 
 -- ใช้กับทั้งสองฝั่งทุกครั้งที่เทียบอีเมล เพราะ users.email เก็บตามที่ Google ส่งมา
 CREATE FUNCTION public.normalize_email(p_email text) RETURNS text
@@ -199,7 +200,12 @@ BEGIN
   FROM public.read_invite(p_hash, p_token_hash) r;
   IF result <> 'ok' THEN RETURN; END IF;
 
-  SELECT s.user_id INTO v_user_id FROM public.sessions s WHERE s.token_hash = p_hash;
+  -- ล็อกไว้ เผื่อมีการออกจากระบบพร้อมกันหลังจากที่ read_invite ตรวจแล้ว
+  SELECT s.user_id INTO v_user_id FROM public.sessions s WHERE s.token_hash = p_hash FOR SHARE;
+  IF NOT FOUND THEN
+    SELECT 'signed_out', NULL, NULL INTO result, org_id, org_name;
+    RETURN;
+  END IF;
   UPDATE public.invites i SET used_at = now(), used_by = v_user_id
   WHERE i.token_hash = p_token_hash;
   -- คนที่เป็นสมาชิกหรือเจ้าของอยู่แล้วคงบทบาทเดิม
@@ -246,7 +252,10 @@ $$;
 
 CREATE FUNCTION public.clean_up_invites() RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  DELETE FROM public.invites WHERE expires_at <= now();
+  -- ข้ามแถวที่คำขออื่นถืออยู่ เพื่อไม่ให้ติดกันไปมา รอบหน้าจึงลบ
+  DELETE FROM public.invites WHERE token_hash IN (
+    SELECT i.token_hash FROM public.invites i WHERE i.expires_at <= now() FOR UPDATE SKIP LOCKED
+  );
 $$;
 
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;

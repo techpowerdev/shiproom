@@ -46,6 +46,7 @@ test("แอปแตะตารางคำเชิญและตัวช�
   for (const sql of [
     "SELECT * FROM invites",
     "INSERT INTO invites DEFAULT VALUES",
+    "UPDATE invites SET email = 'x'",
     "DELETE FROM invites",
     "SELECT * FROM org_access(NULL, NULL)",
   ]) {
@@ -240,7 +241,28 @@ test("คำเชิญหมดอายุใน 7 วัน หายจา�
   expect(await countInvites()).toBe(1);
 });
 
+test("ออกจากระบบพร้อมกับเข้าร่วม ได้ผลอย่างใดอย่างหนึ่ง ไม่ใช่ข้อผิดพลาด", async () => {
+  for (let round = 0; round < 20; round++) {
+    const session = await signIn(app, { googleSub: mani.googleSub, email: "mani@example.com" });
+    const { tokenHash } = await newInvite(app, boss, orgId, "mani@example.com");
+    const [accepted] = await Promise.all([
+      accept(session, tokenHash),
+      app.query("SELECT end_session($1)", [session.hash]),
+    ]);
+    const isMember = (await roleOf(mani)).length === 1;
+    expect(accepted.result).toBe(isMember ? "joined" : "signed_out");
+    if (isMember) await remove(boss, mani);
+  }
+});
+
 test("บัญชีของคนเชิญหรือคนรับถูกลบได้ โดยคำเชิญไม่ขวาง", async () => {
+  const oldBoss = await signIn(app, { email: "old-boss@example.com" });
+  await owner.query("UPDATE memberships SET user_id = $1 WHERE org_id = $2", [oldBoss.id, orgId]);
+  const waiting = await newInvite(app, oldBoss, orgId, "mani@example.com");
+  await owner.query("UPDATE memberships SET user_id = $1 WHERE org_id = $2", [boss.id, orgId]);
+  await owner.query("DELETE FROM users WHERE id = $1", [oldBoss.id]);
+  expect(await read(mani, waiting.tokenHash)).toMatchObject({ result: "ok", invited_by: null });
+
   const { tokenHash } = await newInvite(app, boss, orgId, "mani@example.com");
   await accept(mani, tokenHash);
   await remove(mani, mani);
