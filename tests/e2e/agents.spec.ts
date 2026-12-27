@@ -63,7 +63,6 @@ test("เพิ่ม agent แล้วต่อได้ และ token แ�
     "ใครมี token นี้ใช้แทน agent ได้ ห้ามใส่ใน repo",
     "คำสั่งนี้เก็บ token ไว้ในเครื่องที่รัน และอาจค้างในประวัติของ shell",
     "ShipRoom คุมสิ่งที่ agent ทำนอกระบบไม่ได้",
-    "claude mcp remove shiproom-cafe",
     "ใช้ได้ถึง",
   ]) {
     await expect(dialog(page)).toContainText(text);
@@ -73,6 +72,7 @@ test("เพิ่ม agent แล้วต่อได้ และ token แ�
   expect(shown).toBe(
     `claude mcp add --transport http shiproom-cafe ${new URL(page.url()).origin}/mcp --header "Authorization: Bearer ${token}"`,
   );
+  await expect(page.getByLabel(/^ถ้าเคยต่อ ShipRoom/)).toHaveValue("claude mcp remove shiproom-cafe");
   await page.getByText("ใช้ agent อื่น").click();
   await expect(page.getByLabel("Token", { exact: true })).toHaveValue(token);
   await expectUsable(page);
@@ -166,7 +166,10 @@ test("token หายเมื่อเปลี่ยนหน้าหรื�
   await expect(dialog(page)).toBeHidden();
 });
 
-test("คัดลอกคำสั่งได้ และถ้าเบราว์เซอร์ไม่ยอม เลือกข้อความไว้ให้ (AC-14)", async ({ page, user }) => {
+test("ทุกค่าที่ต้องเอาไปใช้มีปุ่มคัดลอก และถ้าเบราว์เซอร์ไม่ยอม เลือกข้อความไว้ให้ (AC-14)", async ({
+  page,
+  user,
+}) => {
   await openTeam(user);
   await page.evaluate(`
     window.copied = [];
@@ -180,7 +183,19 @@ test("คัดลอกคำสั่งได้ และถ้าเบร�
   await button(page, "คัดลอกคำสั่ง").click();
   await expect(page.getByText("คัดลอกแล้ว")).toBeVisible();
   const shown = await command(page).inputValue();
-  expect(await page.evaluate("window.copied")).toEqual([shown]);
+  await expect(page.getByText("คัดลอกแล้ว")).toBeHidden();
+  await page.getByText("ใช้ agent อื่น").click();
+  await button(page, "คัดลอก ถ้าเคยต่อ ShipRoom ในโฟลเดอร์นี้ ให้รันคำสั่งนี้ก่อน").click();
+  await button(page, "คัดลอก ที่อยู่ MCP").click();
+  await button(page, "คัดลอก Token").click();
+  await expect(page.getByText("คัดลอกแล้ว").last()).toBeVisible();
+  await expectUsable(page);
+  expect(await page.evaluate("window.copied")).toEqual([
+    shown,
+    "claude mcp remove shiproom-cafe",
+    `${new URL(page.url()).origin}/mcp`,
+    shown.match(TOKEN)?.[0],
+  ]);
 
   await page.evaluate(
     `Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true })`,

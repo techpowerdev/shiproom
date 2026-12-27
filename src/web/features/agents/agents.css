@@ -6,20 +6,16 @@
   width: min(560px, calc(100vw - 32px));
 }
 
-.token-dialog label,
+.token-dialog .copy-field,
 .token-dialog details {
   margin-top: 16px;
 }
 
-.connect-command {
+.token-dialog textarea {
   resize: none;
   overflow-wrap: anywhere;
   font-family: ui-monospace, monospace;
   font-size: 14px;
-}
-
-.token-dialog code {
-  color: var(--color-text);
 }
 
 .token-warnings {
