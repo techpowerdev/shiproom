@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseProjectKey } from "../../../domain/projects.ts";
 import { getOrg, isStillSignedInAs, type Org } from "../../api.ts";
 import { ConfirmDialog } from "../../components/confirm-dialog.tsx";
@@ -115,7 +115,15 @@ function BacklogView(props: BacklogViewProps) {
   const selection = useSelection();
   const { selected } = selection;
   const result = useRef<HTMLParagraphElement>(null);
+  const isDeleted = useRef(false);
   useRefreshOnReturn(refresh);
+
+  // ปุ่มที่เปิดกล่องหายไปพร้อมสปรินต์ และรับ focus แทนได้หลังกล่องถูกถอดออกแล้วเท่านั้น
+  useEffect(() => {
+    if (dialog || !isDeleted.current) return;
+    isDeleted.current = false;
+    result.current?.focus();
+  }, [dialog]);
 
   const handleDenied = (status: number) => {
     if (status === 401) return onSignedOut();
@@ -190,9 +198,8 @@ function BacklogView(props: BacklogViewProps) {
       // มีคนลบไปก่อน ได้ผลเดียวกับที่ตั้งใจ
       if (readFailure(failure).reason !== "sprint_not_found") throw failure;
     }
+    isDeleted.current = true;
     finish(`ลบ ${sprint.name} แล้ว`);
-    // ปุ่มที่เปิดกล่องหายไปพร้อมสปรินต์ รอให้กล่องคืน focus ก่อน
-    requestAnimationFrame(() => result.current?.focus());
   };
 
   return (
