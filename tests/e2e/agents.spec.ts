@@ -234,9 +234,12 @@ test("กดคัดลอกซ้ำ ข้อความอยู่คร�
   await page.getByText("ใช้ agent อื่น").click();
   await button(page, "คัดลอกคำสั่ง").click();
   await button(page, "คัดลอก Token").click();
-  await expect(page.getByLabel("Token", { exact: true })).toBeFocused();
-  await command(page).click();
-  expect(await page.evaluate("getSelection().toString()")).toBe(await command(page).inputValue());
+  const tokenField = page.getByLabel("Token", { exact: true });
+  await expect(tokenField).toBeFocused();
+  for (const field of [tokenField, command(page)]) {
+    await field.click();
+    expect(await page.evaluate("getSelection().toString()")).toBe(await field.inputValue());
+  }
 });
 
 test("ชื่อผิด ซ้ำ หรือครบ 10 บอกเหตุผลและไม่ลบที่พิมพ์ (AC-2, AC-3)", async ({ page, user }) => {

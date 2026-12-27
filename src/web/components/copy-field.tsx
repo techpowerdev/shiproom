@@ -49,7 +49,9 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
     readOnly: true,
     autoComplete: "off",
     spellCheck: false,
-    onFocus: (event: { target: HTMLInputElement | HTMLTextAreaElement }) => event.target.select(),
+    onFocus: selectAll,
+    // แตะช่องที่ focus อยู่แล้ว เบราว์เซอร์จะยกเลิกข้อความที่เลือกไว้
+    onClick: selectAll,
   };
   return (
     <div className="copy-field">
@@ -73,3 +75,6 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
     </div>
   );
 }
+
+type Field = HTMLInputElement | HTMLTextAreaElement;
+const selectAll = (event: { currentTarget: Field }) => event.currentTarget.select();
