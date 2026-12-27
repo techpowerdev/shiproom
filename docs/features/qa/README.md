@@ -18,7 +18,7 @@
 
 | เลข | ความสามารถ | สถานะ | เอกสาร |
 |---|---|---|---|
-| 001 | สร้างและผูกคู่ QA | Draft | [spec](001-qa-pairs/spec.md), [design](001-qa-pairs/design.md), [tasks](001-qa-pairs/tasks.md) |
+| 001 | สร้างและผูกคู่ QA | Approved | [spec](001-qa-pairs/spec.md), [design](001-qa-pairs/design.md), [tasks](001-qa-pairs/tasks.md) |
 | 002 | ให้ผลตรวจ ผ่านหรือไม่ผ่าน | ยังไม่เขียน | – |
 
 ## เกี่ยวข้องกับ
