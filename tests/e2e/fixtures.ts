@@ -77,6 +77,7 @@ export async function routeOnce(
   url: string,
   handler: (route: Route) => Promise<void>,
 ): Promise<void> {
+  if (process.env.E2E_TIMES) return void (await page.route(url, handler, { times: 1 }));
   let isUsed = false;
   await page.route(url, (route) => {
     if (isUsed) return route.fallback();
