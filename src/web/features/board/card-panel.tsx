@@ -17,6 +17,7 @@ import {
   TYPE_NAMES,
 } from "./api.ts";
 import { type CardDraft, CardEditor } from "./card-editor.tsx";
+import { CardHistory } from "./card-history.tsx";
 import { LinkedText } from "./linked-text.tsx";
 import { MoveMenu, type MoveTarget, placeBefore } from "./move-menu.tsx";
 import { SubtaskList } from "./subtask-list.tsx";
@@ -25,6 +26,8 @@ type CardPanelProps = {
   orgId: string;
   userId: string;
   project: Project;
+  /** เขตเวลาขององค์กร */
+  timeZone: string;
   /** ชื่อของสมาชิกแต่ละคนตาม id */
   labels: Map<string, string>;
   /** เปลี่ยนเป็นชุดใหม่ทุกครั้งที่บอร์ดอ่านใหม่ */
@@ -40,7 +43,7 @@ type CardPanelProps = {
 
 /** แผงของการ์ดหนึ่งใบ ใช้ key เป็นเลขการ์ด */
 export function CardPanel(props: CardPanelProps) {
-  const { orgId, userId, project, labels, cards, no, refreshBoard } = props;
+  const { orgId, userId, project, timeZone, labels, cards, no, refreshBoard } = props;
   const { onClose, onDeleted, onDenied } = props;
   const [card, setCard] = useState<FullCard>();
   const [isGone, setIsGone] = useState(false);
@@ -54,6 +57,8 @@ export function CardPanel(props: CardPanelProps) {
   const [newAssignee, setNewAssignee] = useState<string>();
   const [isAskingToDiscard, setIsAskingToDiscard] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  // นับคำสั่งที่สำเร็จ ประวัติจึงอ่านใหม่แม้อ่านบอร์ดไม่ได้
+  const [doneCommands, setDoneCommands] = useState(0);
   // คำสั่งที่รอคิวต้องต่อจากผลของคำสั่งก่อนหน้า ไม่ใช่ค่าตอนกด
   const latestCard = useRef(card);
   const latestRequest = useRef(0);
@@ -149,6 +154,7 @@ export function CardPanel(props: CardPanelProps) {
         // ผลของคำสั่งใหม่กว่าการอ่านที่ค้างอยู่
         latestRequest.current++;
         show(changed);
+        setDoneCommands((count) => count + 1);
         const left = changed.subtasks.filter(({ done }) => !done).length;
         setMessage(
           typeof report === "function"
@@ -376,6 +382,21 @@ export function CardPanel(props: CardPanelProps) {
             run((commands) => commands.removeSubtask(number, subtask.id), "ลบงานย่อยแล้ว")
           }
           onAdd={(titles, key) => run((commands) => commands.addSubtasks(number, titles, key))}
+        />
+      )}
+      {!isGone && (
+        <CardHistory
+          orgId={orgId}
+          projectId={project.id}
+          number={number}
+          timeZone={timeZone}
+          cards={cards}
+          doneCommands={doneCommands}
+          onCardGone={() => {
+            setIsGone(true);
+            refreshBoard();
+          }}
+          onDenied={onDenied}
         />
       )}
       {!isGone && (

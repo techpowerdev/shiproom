@@ -1,3 +1,4 @@
+import type { CardChange } from "../../../domain/card-events.ts";
 import type { CardStatus, CardType, CreatableCardType } from "../../../domain/cards.ts";
 import { describeError, orgPath, type Project, post, RequestError, send } from "../../api.ts";
 
@@ -108,6 +109,21 @@ export const getCard = async (orgId: string, projectId: string, no: string) =>
       projectPath(orgId, projectId, `/cards/${encodeURIComponent(no)}`),
     )
   ).card;
+
+export type HistoryEvent = {
+  id: string;
+  at: string;
+  actor: { kind: "user" | "agent"; name: string };
+  /** null เมื่อระบบยังไม่รู้จักรายการนี้ */
+  change: CardChange | null;
+};
+export type HistoryPage = { events: HistoryEvent[]; next_cursor: string | null };
+
+/** ประวัติจากใหม่ไปเก่า ทีละหน้า */
+export const getCardEvents = (orgId: string, projectId: string, card: number, cursor?: string) => {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return send<HistoryPage>(projectPath(orgId, projectId, `/cards/${card}/events${query}`));
+};
 
 /** คำสั่งทั้งหมดที่ทำกับการ์ดของโปรเจกต์หนึ่ง */
 export function cardCommands(orgId: string, projectId: string) {

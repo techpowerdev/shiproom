@@ -61,7 +61,8 @@ export type PagePoint = { at: string; number: number };
 export type Page<T> = { cards: T[]; next: PagePoint | null };
 type PageRequest = { after: PagePoint | null; limit: number };
 
-const toText = (column: string) =>
+/** เวลาละเอียดถึงไมโครวินาที ใช้แบ่งหน้าได้โดยไม่ข้ามแถว */
+export const toText = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 export type BoardCards = Page<Card> & { doneTotal: number };

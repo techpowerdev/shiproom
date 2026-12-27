@@ -5,7 +5,7 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   error: string | undefined;
   /** id ของคำอธิบายที่แสดงอยู่แล้ว */
-  hintId?: string;
+  hintId?: string | undefined;
   ref?: Ref<HTMLInputElement>;
 };
 
