@@ -50,6 +50,7 @@ test("เหลืออีกหนึ่งก่อนครบเพดา�
       createCard({ ...context, actorName: "ก" }, id, {
         title: "ใหม่",
         type: "general",
+        sprintId: null,
         createKey,
         limit: 2,
       }),
@@ -81,6 +82,7 @@ test("BR-08 บันทึกประวัติไม่ได้แล้�
       createCard({ ...context, actorName: "ประวัติล้มเหลว" }, id, {
         title: "ใหม่",
         type: "build",
+        sprintId: null,
         createKey: "k",
         limit: 10,
       }),

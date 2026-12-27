@@ -1,22 +1,20 @@
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import type pg from "pg";
 import { assignCards, NotAMemberError } from "../db/card-assignment.ts";
 import { deleteCard, restoreCard, updateCard } from "../db/card-edits.ts";
 import { listCardEvents } from "../db/card-history.ts";
 import { BeforeNotFoundError, moveCards } from "../db/card-moves.ts";
+import { scheduleCards } from "../db/card-schedule.ts";
 import {
   CardNotFoundError,
-  CardRejectedError,
   createCard,
   listDeletedCards,
   listDoneCards,
-  OpenCardLimitError,
   readFullCard,
 } from "../db/cards.ts";
-import type { ActorContext } from "../db/events.ts";
-import { getProject, type Project, ProjectNotFoundError } from "../db/projects.ts";
-import { addSubtasks, removeSubtask, SubtaskNotFoundError, tickSubtask } from "../db/subtasks.ts";
-import { isUuid, withOrg } from "../db/with-org.ts";
+import { findSprint } from "../db/sprints.ts";
+import { addSubtasks, removeSubtask, tickSubtask } from "../db/subtasks.ts";
+import { isUuid } from "../db/with-org.ts";
 import {
   MAX_CARDS_PER_COMMAND,
   MAX_OPEN_CARDS,
@@ -32,40 +30,33 @@ import { readFields } from "./body.ts";
 import { parseCursor, parseHistoryCursor, writeCursor, writeHistoryCursor } from "./cursor.ts";
 import { ApiError } from "./errors.ts";
 import { readIdempotencyKey } from "./idempotency.ts";
+import { ACTIONS, invalid, projectWork } from "./in-project.ts";
+import { readSprintTarget } from "./sprints.ts";
 import type { AppEnv } from "./types.ts";
 
 export const CARDS_PER_PAGE = 50;
 export const EVENTS_PER_PAGE = 20;
 
 const MAX_CARD_NUMBER = 2_147_483_647;
-const ACTIONS = "/:org/projects/:project/actions";
-
-type Work<T> = (context: ActorContext & { hash: Buffer }, project: Project) => Promise<T>;
 
 /** การ์ดและงานย่อยของโปรเจกต์หนึ่ง ต่อจาก /orgs */
 export function cardRoutes({ pool }: { pool: pg.Pool }) {
   const routes = new Hono<AppEnv>();
-
-  // ตรวจองค์กรและโปรเจกต์ก่อนเสมอ คนนอกจึงได้ 404 แม้ข้อมูลที่ส่งมาผิดด้วย
-  const inProject = <T>(c: Context<AppEnv>, work: Work<T>): Promise<T> => {
-    const { hash, user } = c.get("session");
-    return withOrg(pool, c.req.param("org") ?? "", user.id, async (context) => {
-      const project = await getProject(context, requireProjectId(c.req.param("project") ?? ""));
-      try {
-        return await work({ ...context, hash, actorName: user.name }, project);
-      } catch (error) {
-        throw toApiError(error, project);
-      }
-    });
-  };
+  const inProject = projectWork(pool);
 
   routes.get("/:org/projects/:project/cards", async (c) => {
     const page = await inProject(c, async (context, { id }) => {
-      const { status, deleted, cursor } = c.req.query();
+      const { status, deleted, cursor, sprint } = c.req.query();
       const after = cursor === undefined ? null : parseCursor(cursor);
       if (cursor !== undefined && !after) throw invalid("cursor", "cursor ใช้ไม่ได้");
       const request = { after, limit: CARDS_PER_PAGE };
-      if (status === "done" && deleted === undefined) return listDoneCards(context, id, request);
+      if (status === "done" && deleted === undefined) {
+        if (sprint === undefined) return listDoneCards(context, id, request);
+        const sprintId = sprint === "none" ? null : readSprintTarget(sprint);
+        if (sprintId !== null) await findSprint(context, id, sprintId);
+        return listDoneCards(context, id, { ...request, sprintId });
+      }
+      if (sprint !== undefined) throw invalid("sprint", "เลือกสปรินต์ได้เฉพาะการ์ดที่เสร็จ");
       if (deleted === "true" && status === undefined) return listDeletedCards(context, id, request);
       throw invalid("status", "เลือกอ่านได้เฉพาะ status=done หรือ deleted=true");
     });
@@ -101,7 +92,8 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
       const title = requireTitle(body.title);
       const type = parseCreatableCardType(body.type);
       if (!type) throw invalid("type", "เลือกประเภทเป็นงานสร้างหรือทั่วไป");
-      return createCard(context, id, { title, type, createKey, limit: MAX_OPEN_CARDS });
+      const sprintId = readSprintTarget(body.sprint ?? null);
+      return createCard(context, id, { title, type, sprintId, createKey, limit: MAX_OPEN_CARDS });
     });
     switch (outcome.result) {
       case "created":
@@ -150,6 +142,15 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
       }
       if (typeof before === "number" && numbers.includes(before)) throw new BeforeNotFoundError();
       return moveCards(context, id, { numbers, to, before, openLimit: MAX_OPEN_CARDS });
+    });
+    return c.json({ cards });
+  });
+
+  routes.post(`${ACTIONS}/schedule_cards`, async (c) => {
+    const body = await readFields(c);
+    const cards = await inProject(c, (context, { id }) => {
+      const numbers = requireCardNumbers(body.cards);
+      return scheduleCards(context, id, { numbers, sprintId: readSprintTarget(body.sprint) });
     });
     return c.json({ cards });
   });
@@ -233,52 +234,6 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
 
   return routes;
 }
-
-export function requireProjectId(id: string): string {
-  if (!isUuid(id)) throw new ProjectNotFoundError();
-  return id;
-}
-
-/** แปลงผลที่ต้องบอกรหัสการ์ด เช่น CAFE-7 ข้อผิดพลาดอื่นส่งต่อตามเดิม */
-function toApiError(error: unknown, { key }: Project): unknown {
-  const codeOf = (number: number) => `${key}-${number}`;
-  if (error instanceof CardNotFoundError) {
-    // ข้อความเหมือนกันไม่ว่าเลขนั้นถูกลบ อยู่โปรเจกต์อื่น หรือไม่เคยมี
-    const reason = "card_not_found";
-    const details = error.numbers.map((number) => ({ reason, card: codeOf(number) }));
-    return new ApiError("NOT_FOUND", "ไม่พบการ์ดนี้", details.length > 0 ? details : [{ reason }]);
-  }
-  if (error instanceof SubtaskNotFoundError) {
-    return new ApiError("NOT_FOUND", "ไม่พบงานย่อยนี้", [{ reason: "subtask_not_found" }]);
-  }
-  if (error instanceof CardRejectedError) {
-    const [first] = error.rejections;
-    const others = error.rejections.length - 1;
-    const message = first ? `${codeOf(first.number)} ${first.message}` : error.message;
-    return new ApiError(
-      "RULE_REJECTED",
-      others > 0 ? `${message} และมีอีก ${others} ใบที่ทำไม่ได้` : message,
-      error.rejections.map(({ reason, rule, number }) => ({ reason, rule, card: codeOf(number) })),
-    );
-  }
-  if (error instanceof BeforeNotFoundError) {
-    return invalid("before", "จุดที่แทรกต้องเป็นการ์ดอื่นในช่องปลายทาง");
-  }
-  if (error instanceof NotAMemberError) {
-    return invalid("user", "มอบหมายได้เฉพาะสมาชิกปัจจุบันขององค์กร");
-  }
-  if (error instanceof OpenCardLimitError) {
-    return new ApiError(
-      "CONFLICT",
-      `มีการ์ดที่ยังไม่เสร็จได้ไม่เกิน ${MAX_OPEN_CARDS.toLocaleString("en")} ใบ ทำการ์ดเดิมให้เสร็จก่อน`,
-      [{ reason: "limit" }],
-    );
-  }
-  return error;
-}
-
-const invalid = (field: string, message: string) =>
-  new ApiError("VALIDATION_FAILED", message, [{ field }]);
 
 const isPositiveInteger = (raw: unknown): raw is number =>
   Number.isSafeInteger(raw) && Number(raw) > 0;

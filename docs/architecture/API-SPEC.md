@@ -11,7 +11,7 @@
 - **ยืนยันตัวตน:** เว็บใช้คุกกี้ล็อกอิน, MCP ใช้ `Authorization: Bearer <agent token>`
 - **แบ่งหน้า:** `?cursor=...` ตอบกลับพร้อม `next_cursor` ใช้กับประวัติ การ์ดที่เสร็จแล้ว และการ์ดที่ลบ จำนวนต่อหน้าคงที่และไม่รับ `limit` คือประวัติ 20 รายการ และการ์ด 50 ใบ
 - **จำกัดความถี่:** 300 ครั้งต่อนาทีต่อผู้ใช้, 120 ครั้งต่อนาทีต่อ agent, 1,000 ครั้งต่อนาทีต่อองค์กร และ เส้นทางล็อกอินด้วย Google 20 ครั้งต่อนาทีต่อ IP คำขอที่ session ใช้ไม่ได้ 60 ครั้งต่อนาทีต่อ IP และคำขอ `/mcp` ที่ token ใช้ไม่ได้ 60 ครั้งต่อนาทีต่อ IP (เกินแล้วทุกคำขอ `/mcp` จาก IP นั้นต้องรอ) เกินแล้วตอบ `429` พร้อม `Retry-After`
-- **กันคำสั่งซ้ำ:** คำสั่งที่สร้างข้อมูลรับ `Idempotency-Key` ผลเดิมเก็บไว้ 24 ชั่วโมง (การสร้างองค์กรและการ์ดจำไว้ตลอดอายุของสิ่งนั้น การเพิ่มงานย่อยจำไว้ตลอดอายุของการ์ด ส่วนการสร้างโปรเจกต์ไม่ใช้คีย์ เพราะรหัสโปรเจกต์ไม่ซ้ำอยู่แล้ว และการเพิ่ม agent ไม่ใช้คีย์ เพราะคืน token ซ้ำไม่ได้) ส่วนการติ๊กระบุค่าปลายทาง (`done: true`) ส่งซ้ำได้โดยไม่เปลี่ยนผล เครื่องมือ MCP ที่สร้างข้อมูล (`add_subtasks`, `ask_question`, `fail_qa`, `plan_request`) รับ `request_key` แบบเดียวกัน และ `next_action` ที่ส่งซ้ำได้การ์ดที่ทำค้างใบเดิม (BR-14)
+- **กันคำสั่งซ้ำ:** คำสั่งที่สร้างข้อมูลรับ `Idempotency-Key` ผลเดิมเก็บไว้ 24 ชั่วโมง (การสร้างองค์กรและการ์ดจำไว้ตลอดอายุของสิ่งนั้น การเพิ่มงานย่อยจำไว้ตลอดอายุของการ์ด การสร้างสปรินต์จำไว้จนกว่าสปรินต์ถูกลบ ส่วนการสร้างโปรเจกต์ไม่ใช้คีย์ เพราะรหัสโปรเจกต์ไม่ซ้ำอยู่แล้ว และการเพิ่ม agent ไม่ใช้คีย์ เพราะคืน token ซ้ำไม่ได้) ส่วนการติ๊กระบุค่าปลายทาง (`done: true`) ส่งซ้ำได้โดยไม่เปลี่ยนผล เครื่องมือ MCP ที่สร้างข้อมูล (`add_subtasks`, `ask_question`, `fail_qa`, `plan_request`) รับ `request_key` แบบเดียวกัน และ `next_action` ที่ส่งซ้ำได้การ์ดที่ทำค้างใบเดิม (BR-14)
 - **เปลี่ยนเวอร์ชัน:** หน้าเว็บมากับเซิร์ฟเวอร์ จึงเปลี่ยนพร้อมกันได้ ส่วนเครื่องมือ MCP เพิ่มได้ แต่ห้ามเปลี่ยนชื่อหรือลบโดยไม่แจ้งผู้ใช้ล่วงหน้า 30 วัน
 
 ## 2. ข้อผิดพลาด
@@ -32,7 +32,7 @@
 | 400 | `VALIDATION_FAILED` | ข้อมูลไม่ถูกต้อง |
 | 401 | `UNAUTHENTICATED` | ยังไม่ได้ยืนยันตัวตน |
 | 403 | `FORBIDDEN` | ยืนยันตัวตนแล้ว แต่ไม่มีสิทธิ์ทำสิ่งนี้ หรือคำขอมาจากเว็บอื่น (ข้อมูลขององค์กรอื่นใช้ `404`) |
-| 404 | `NOT_FOUND` | ไม่พบ หรือเป็นขององค์กรอื่น ตอบเหมือนกันเสมอ ถ้าเข้าถึงโปรเจกต์ได้แต่ไม่พบสิ่งข้างใน `details` มี `reason` เป็น `card_not_found` หรือ `subtask_not_found` |
+| 404 | `NOT_FOUND` | ไม่พบ หรือเป็นขององค์กรอื่น ตอบเหมือนกันเสมอ ถ้าเข้าถึงโปรเจกต์ได้แต่ไม่พบสิ่งข้างใน `details` มี `reason` เป็น `card_not_found`, `subtask_not_found` หรือ `sprint_not_found` |
 | 409 | `CONFLICT` | ข้อมูลถูกแก้ไปแล้ว `Idempotency-Key` เดิมมากับข้อมูลที่ต่างไป หรือสถานะตอนนี้ทำไม่ได้ (บอกเหตุผลใน `details`) |
 | 422 | `RULE_REJECTED` | ผิดกติกา `details` มี `reason` และ `card` ของทุกใบที่ผิด และ `rule` เมื่อตรงกับ BR |
 | 429 | `RATE_LIMITED` | เรียกถี่เกินไป |
@@ -61,8 +61,9 @@
 | POST | `/api/v1/invites/read` | ดูคำเชิญก่อนเข้าร่วม | ล็อกอินแล้ว | `accounts/002` |
 | POST | `/api/v1/invites/accept` | รับคำเชิญ | ล็อกอินแล้ว | `accounts/002` |
 | POST | `/api/v1/orgs/:org/projects` | สร้างโปรเจกต์ | เจ้าของ | `board/001` |
-| GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ด การ์ดที่ยังไม่เสร็จทุกใบ ที่เสร็จล่าสุด 50 ใบ และชื่อสมาชิก | สมาชิก | `board/001`, `board/002` |
-| GET | `/api/v1/orgs/:org/projects/:project/cards` | การ์ดที่เสร็จ (`status=done`) หรือที่ลบและยังกู้คืนได้ (`deleted=true`) แบ่งหน้าด้วย `cursor` | สมาชิก | `board/002` |
+| GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ด การ์ดที่ยังไม่เสร็จทุกใบ ที่เสร็จล่าสุด 50 ใบ ชื่อสมาชิก และสปรินต์ที่ยังไม่จบ | สมาชิก | `board/001`, `board/002`, `sprints/001` |
+| GET | `/api/v1/orgs/:org/projects/:project/cards` | การ์ดที่เสร็จ (`status=done`) หรือที่ลบและยังกู้คืนได้ (`deleted=true`) แบ่งหน้าด้วย `cursor` ใบที่เสร็จกรองด้วย `sprint` ได้ เป็นรหัสสปรินต์หรือ `none` คือ Backlog | สมาชิก | `board/002`, `sprints/001` |
+| GET | `/api/v1/orgs/:org/projects/:project/backlog` | สปรินต์ที่ยังไม่จบ การ์ดที่ยังไม่เสร็จทุกใบพร้อมที่อยู่ จำนวนที่เสร็จของแต่ละส่วน และวันนี้ตามเขตเวลาขององค์กร | สมาชิก | `sprints/001` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no` | การ์ดหนึ่งใบพร้อมรายละเอียดและงานย่อย | สมาชิก | `board/002` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no/events` | ประวัติของการ์ดที่ยังไม่ถูกลบ จากใหม่ไปเก่า แบ่งหน้าด้วย `cursor` | สมาชิก | `board/003` |
 | POST | `/api/v1/orgs/:org/projects/:project/actions/:name` | ทำหนึ่งคำสั่ง แต่ละคำสั่งลงทะเบียนเป็น path ของตัวเอง | ตามคำสั่ง | ตามตารางล่าง |
@@ -82,7 +83,7 @@
 | การ์ด | `create_card`, `update_card`, `delete_card`, `restore_card`, `move_cards`, `assign_cards` | สมาชิก | BR-08, BR-11 | `board/001`, `board/002` |
 | งานย่อย | `add_subtasks`, `remove_subtask`, `tick_subtask` | สมาชิก | BR-01, BR-02 | `board/002` |
 | QA | `add_qa_card`, `pass_qa`, `fail_qa` | สมาชิก | BR-03 ถึง BR-06 | `qa/001`, `qa/002` |
-| สปรินต์ | `create_sprint`, `update_sprint`, `delete_sprint`, `reorder_sprint`, `start_sprint`, `complete_sprint` | สมาชิก | BR-09, BR-10 | `sprints/001`, `sprints/002` |
+| สปรินต์ | `create_sprint`, `update_sprint`, `delete_sprint`, `start_sprint`, `schedule_cards`, `complete_sprint` | สมาชิก | BR-08 ถึง BR-11 | `sprints/001`, `sprints/002` |
 | ลิสต์ | `create_list`, `delete_list` | สมาชิก | – | `sprints/003` |
 | คำขอ | `create_request`, `delete_request`, `send_request_to_agent`, `plan_request` | สมาชิก | BR-12 | `requests/001` |
 | คำถาม | `answer_question`, `approve_subtasks` | สมาชิก | BR-16, BR-17 | `questions/001`, `questions/002` |

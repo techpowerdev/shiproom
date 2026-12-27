@@ -3,14 +3,17 @@ import type pg from "pg";
 import { readBoardCards } from "../db/cards.ts";
 import { listMembers } from "../db/invites.ts";
 import { createProject, getProject, renameProject } from "../db/projects.ts";
+import { listOpenSprints } from "../db/sprints.ts";
 import { withOrg } from "../db/with-org.ts";
 import { MAX_PROJECTS_PER_ORG, parseProjectKey, parseProjectName } from "../domain/projects.ts";
 import { agentRoutes } from "./agents.ts";
 import { readFields } from "./body.ts";
-import { CARDS_PER_PAGE, cardRoutes, requireProjectId } from "./cards.ts";
+import { CARDS_PER_PAGE, cardRoutes } from "./cards.ts";
 import { writeCursor } from "./cursor.ts";
 import { ApiError } from "./errors.ts";
+import { requireProjectId } from "./in-project.ts";
 import { requireOwner } from "./members.ts";
+import { sprintRoutes } from "./sprints.ts";
 import type { AppEnv } from "./types.ts";
 
 const NAME_MESSAGE = "ใส่ชื่อโปรเจกต์ 1–80 ตัวอักษรในบรรทัดเดียว และไม่มีอักขระพิเศษที่มองไม่เห็น";
@@ -63,6 +66,7 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
       return {
         project,
         members: members.map(({ id, name }) => ({ id, name })),
+        sprints: await listOpenSprints(context, project.id),
         cards,
         done: { total: doneTotal, next_cursor: writeCursor(next) },
       };
@@ -85,6 +89,7 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
   });
 
   routes.route("/", cardRoutes({ pool }));
+  routes.route("/", sprintRoutes({ pool }));
   routes.route("/", agentRoutes({ pool }));
 
   return routes;

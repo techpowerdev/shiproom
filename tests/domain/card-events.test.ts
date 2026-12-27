@@ -6,6 +6,21 @@ const USER = "00000000-0000-4000-8000-000000000001";
 test.each([
   ["card_created", { type: "build", title: "ก" }, { title: "ก" }],
   [
+    "card_created",
+    { type: "build", title: "ก", sprint: { sprint_id: USER, name: "รอบ 1" } },
+    { title: "ก", sprint: "รอบ 1" },
+  ],
+  [
+    "card_scheduled",
+    { from: null, to: { sprint_id: USER, name: "รอบ 1" }, cause: "user" },
+    { from: null, to: "รอบ 1", cause: "user" },
+  ],
+  [
+    "card_scheduled",
+    { from: { sprint_id: USER, name: "รอบ 1" }, to: null, cause: "sprint_deleted" },
+    { from: "รอบ 1", to: null, cause: "sprint_deleted" },
+  ],
+  [
     "card_updated",
     { title: { from: "ก", to: "ข" } },
     { title: { from: "ก", to: "ข" }, detail_changed: false },
@@ -39,6 +54,11 @@ test.each([
   ["card_created", {}],
   ["card_created", { title: 1 }],
   ["card_created", { title: "" }],
+  ["card_created", { title: "ก", sprint: {} }],
+  ["card_created", { title: "ก", sprint: null }],
+  ["card_scheduled", { from: null, cause: "user" }],
+  ["card_scheduled", { from: { name: 1 }, to: null, cause: "user" }],
+  ["card_scheduled", { from: null, to: { name: "ก" }, cause: "x" }],
   ["card_updated", {}],
   ["card_updated", { detail_changed: "yes" }],
   ["card_updated", { title: null, detail_changed: true }],

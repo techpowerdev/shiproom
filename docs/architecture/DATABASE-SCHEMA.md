@@ -41,7 +41,7 @@ erDiagram
 | `agents` | AI ที่ต่อเข้ามา | `project_id`, `name`, `created_by`, `removed_at` | หนึ่ง agent ต่อหนึ่งโปรเจกต์ ชื่อไม่ซ้ำกับตัวที่ใช้อยู่ แอปอ่านและเขียนผ่านฟังก์ชันเท่านั้น |
 | `agent_tokens` | token ที่ใช้อยู่ของ agent | `agent_id`, `token_hash`, `created_at`, `expires_at`, `last_used_at` | เก็บเฉพาะค่าแฮช หนึ่ง token ต่อ agent แยกตารางเพื่อไม่ให้อยู่ในสำเนาสำรอง แอปใช้ผ่านฟังก์ชันเท่านั้น |
 | `requests` | คำขอ | `title`, `detail`, `status` | – |
-| `sprints` | รอบงาน | `name`, `goal`, `starts_on`, `ends_on`, `status` | รันได้ทีละหนึ่ง (BR-09) |
+| `sprints` | รอบงาน | `name`, `goal`, `starts_on`, `ends_on`, `status`, `version`, `create_key`, `create_hash`, `started_at`, `started_by` | รันได้ทีละหนึ่ง (BR-09) ยาว 1–90 วัน `create_key` ไม่ซ้ำในโปรเจกต์ แอปแก้คีย์ แฮช และเวลาที่สร้างไม่ได้ |
 | `lists` | ที่พักงาน | `name` | – |
 | `cards` | งาน | ดูด้านล่าง | อยู่ในสปรินต์หรือลิสต์ได้อย่างเดียว |
 | `subtasks` | งานย่อย | `title`, `position`, `done_by`, `done_at`, `approved_at` (ยังไม่สร้าง) | ติ๊กแล้วหรือไม่ดูจาก `done_at` แอปแก้ได้เฉพาะ `done_by` และ `done_at` |
@@ -128,9 +128,13 @@ CREATE TABLE cards (
 -- งานสร้างหนึ่งใบมีการ์ด QA ได้ใบเดียว
 CREATE UNIQUE INDEX one_qa_per_build
   ON cards (org_id, project_id, checks_card_id) WHERE deleted_at IS NULL;
--- ใช้เปิดบอร์ดและหางานถัดไป
-CREATE INDEX cards_by_sprint
-  ON cards (org_id, project_id, sprint_id, status, position);
+-- ใช้เปิดหน้า Backlog และบอร์ด และหางานถัดไป
+CREATE INDEX cards_open_by_sprint
+  ON cards (org_id, project_id, sprint_id, position, number)
+  WHERE status <> 'done' AND deleted_at IS NULL;
+CREATE INDEX cards_done_by_sprint
+  ON cards (org_id, project_id, sprint_id, done_at, number)
+  WHERE done_at IS NOT NULL;
 ```
 
 ทำไม key มี `org_id` และ `project_id` ทุกชั้น: การตรวจ foreign key ของ Postgres ไม่ผ่าน RLS ถ้าอ้างด้วย `id` อย่างเดียว การ์ดอาจชี้ไปสปรินต์ขององค์กรอื่นได้
@@ -173,6 +177,7 @@ CREATE POLICY cards_same_org ON cards
 | ข้อมูล | เก็บนานเท่าไร | ลบอย่างไร |
 |---|---|---|
 | การ์ด คำขอ โปรเจกต์ที่ลบ | 30 วัน | ซ่อนทันที แล้วลบถาวรโดยงานทำความสะอาด ตอนนี้การ์ดยังไม่ถูกลบถาวร ครบ 30 วันแล้วกู้คืนไม่ได้แต่ข้อมูลยังอยู่ สเปกลบถาวรต้องเสร็จก่อนเปิดให้คนนอกทีมเจ้าของระบบใช้ |
+| สปรินต์ | ตามอายุโปรเจกต์ | ที่ยังไม่เริ่มลบได้และหายทันที กู้คืนไม่ได้ การ์ดกลับไป Backlog และชื่อสปรินต์ยังอยู่ในประวัติของการ์ด ([sprints/001](../features/sprints/001-plan-and-start/spec.md)) |
 | ประวัติ | ตามอายุโปรเจกต์ | ไปพร้อมโปรเจกต์ |
 | Session | 30 วันนับจากใช้ล่าสุด ไม่เกิน 90 วันนับจากล็อกอิน | งานทำความสะอาด |
 | บัญชีที่ไม่อยู่ในองค์กรใด | ล็อกอินล่าสุดเกิน 30 วันและไม่มี session ที่ใช้ได้ | งานทำความสะอาด |

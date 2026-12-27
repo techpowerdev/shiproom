@@ -8,12 +8,12 @@
 
 บอร์ดยังแสดงการ์ดทุกใบเหมือนเดิม
 
-- [ ] **T1:** กติกาสปรินต์ ตัวตรวจวันที่ และการคิดความช้าใน `src/domain/sprints.ts` (AC-3, AC-5, AC-15) ตรวจโดย: unit test
-- [ ] **T2:** Migration ของ `sprints` และ `cards.sprint_id` พร้อม RLS และสิทธิ์ (AC-11, AC-18) ตรวจโดย: เทสต์บนบัญชี `shiproom_app`
-- [ ] **T3:** คำสั่งสร้าง แก้ ลบ และเริ่มสปรินต์ (AC-2 ถึง AC-7, AC-10 ถึง AC-12, AC-17 ถึง AC-19) ต้องทำหลัง: T1, T2 ตรวจโดย: integration รวมคำขอพร้อมกัน
-- [ ] **T4:** `schedule_cards` และ `sprint` ใน `create_card` (AC-8, AC-9, AC-16 ถึง AC-19) ต้องทำหลัง: T2 ตรวจโดย: integration
-- [ ] **T5:** อ่านหน้า Backlog การ์ดที่เสร็จตามสปรินต์ ที่อยู่ในการ์ดหนึ่งใบและการ์ดที่ลบ และ `sprints` ในบอร์ด (AC-1, AC-18) ต้องทำหลัง: T2 ตรวจโดย: integration
-- [ ] **T6:** อัปเดต API-SPEC (ตัด `reorder_sprint` เพิ่ม `schedule_cards`), DATABASE-SCHEMA, FUNCTIONAL-SPEC (เพดาน และสิทธิ์แก้กับลบสปรินต์), IMPLEMENTATION-PLAN (สปรินต์มาก่อน QA) และ UF-01 (เริ่มเร็วกว่าแผน) ต้องทำหลัง: T3 ถึง T5 ตรวจโดย: เทียบกับโค้ดจริง
+- [x] **T1:** กติกาสปรินต์ ตัวตรวจวันที่ และการคิดความช้าใน `src/domain/sprints.ts` (AC-3, AC-5, AC-15) ตรวจโดย: unit test
+- [x] **T2:** Migration ของ `sprints` และ `cards.sprint_id` พร้อม RLS และสิทธิ์ (AC-11, AC-18) ตรวจโดย: เทสต์บนบัญชี `shiproom_app`
+- [x] **T3:** คำสั่งสร้าง แก้ ลบ และเริ่มสปรินต์ (AC-2 ถึง AC-7, AC-10 ถึง AC-12, AC-17 ถึง AC-19) ต้องทำหลัง: T1, T2 ตรวจโดย: integration รวมคำขอพร้อมกัน
+- [x] **T4:** `schedule_cards` และ `sprint` ใน `create_card` (AC-8, AC-9, AC-16 ถึง AC-19) ต้องทำหลัง: T2 ตรวจโดย: integration
+- [x] **T5:** อ่านหน้า Backlog การ์ดที่เสร็จตามสปรินต์ ที่อยู่ในการ์ดหนึ่งใบและการ์ดที่ลบ และ `sprints` ในบอร์ด (AC-1, AC-18) ต้องทำหลัง: T2 ตรวจโดย: integration
+- [x] **T6:** อัปเดต API-SPEC (ตัด `reorder_sprint` เพิ่ม `schedule_cards`), DATABASE-SCHEMA, FUNCTIONAL-SPEC (เพดาน และสิทธิ์แก้กับลบสปรินต์), IMPLEMENTATION-PLAN (สปรินต์มาก่อน QA) และ UF-01 (เริ่มเร็วกว่าแผน) ต้องทำหลัง: T3 ถึง T5 ตรวจโดย: เทียบกับโค้ดจริง
 
 ### PR ที่ 2: หน้า Backlog
 
