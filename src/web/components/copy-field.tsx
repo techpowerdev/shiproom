@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 
 const DONE_MS = 3000;
 
@@ -50,7 +50,12 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
     autoComplete: "off",
     spellCheck: false,
     onFocus: selectAll,
-    // แตะช่องที่ focus อยู่แล้ว เบราว์เซอร์จะยกเลิกข้อความที่เลือกไว้
+    // กดช่องที่ focus อยู่แล้ว เบราว์เซอร์จะยกเลิกข้อความที่เลือกไว้หลัง click
+    onMouseDown: (event: MouseEvent<Field>) => {
+      if (event.button === 0 && document.activeElement === event.currentTarget) {
+        event.preventDefault();
+      }
+    },
     onClick: selectAll,
   };
   return (
