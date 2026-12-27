@@ -13,12 +13,20 @@ const MOVED_BY_SYSTEM: Record<Exclude<MoveCause, "user">, string> = {
 
 const quote = (text: string): Line => ['"', { text }, '"'];
 
+const placeName = (sprint: string | null) => (sprint === null ? "Backlog" : { text: sprint });
+
 /** ข้อความของรายการหนึ่งในประวัติ บรรทัดละหนึ่งเรื่อง */
 export function describeChange(change: CardChange | null): Line[] {
   if (!change) return [["มีการเปลี่ยนแปลงที่หน้านี้ยังแสดงไม่ได้"]];
   switch (change.action) {
     case "card_created":
-      return [["สร้างการ์ด ", ...quote(change.title)]];
+      return [
+        [
+          "สร้างการ์ด ",
+          ...quote(change.title),
+          ...(change.sprint ? [" ใน ", { text: change.sprint }] : []),
+        ],
+      ];
     case "card_updated": {
       const { title, detail_changed } = change;
       return [
@@ -30,6 +38,13 @@ export function describeChange(change: CardChange | null): Line[] {
       const path = `ย้ายจาก${STATUS_NAMES[change.from]}ไป${STATUS_NAMES[change.to]}`;
       if (change.cause === "user") return [[path]];
       return [[`การ์ด${path}เอง เพราะ${MOVED_BY_SYSTEM[change.cause]}`]];
+    }
+    case "card_scheduled": {
+      const to = placeName(change.to);
+      if (change.cause === "sprint_deleted") {
+        return [["ย้ายไป ", to, " เพราะ ", placeName(change.from), " ถูกลบ"]];
+      }
+      return [["ย้ายจาก ", placeName(change.from), " ไป ", to]];
     }
     case "card_assigned":
       return [["มอบหมายให้ ", { text: change.name }]];

@@ -67,6 +67,7 @@ test("เจ้าของสร้างโปรเจกต์แล้ว�
     project,
     // ชื่อกับ id เท่านั้น ไม่มีอีเมลหรือบทบาท
     members: [owner, member].map(({ id }) => ({ id, name: "ทดสอบ" })),
+    sprints: [],
     cards: [],
     done: { total: 0, next_cursor: null },
   });
@@ -290,6 +291,7 @@ test("โปรเจกต์ขององค์กรอื่น ที่�
   expect(await json(await board(asStranger, theirs.id, otherOrg))).toEqual({
     project: theirs,
     members: [{ id: stranger.id, name: "ทดสอบ" }],
+    sprints: [],
     cards: [expect.objectContaining({ number: 1 })],
     done: { total: 0, next_cursor: null },
   });

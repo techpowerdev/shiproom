@@ -6,16 +6,27 @@ export type MoveCause = (typeof MOVE_CAUSES)[number];
 const UNASSIGN_CAUSES = ["user", "member_removed"] as const;
 type UnassignCause = (typeof UNASSIGN_CAUSES)[number];
 
+const SCHEDULE_CAUSES = ["user", "sprint_deleted"] as const;
+export type ScheduleCause = (typeof SCHEDULE_CAUSES)[number];
+
+/** ชื่อ ณ ตอนที่บันทึก จึงอ่านได้แม้สปรินต์ถูกลบ */
+type SprintRef = { sprint_id: string; name: string };
+
 type SubtaskRef = { subtask_id: string; title: string };
 
 /** สิ่งที่บันทึกในตาราง events ซึ่งแก้ภายหลังไม่ได้ (BR-08) */
 export type RecordedChange =
-  | { action: "card_created"; detail: { type: CardType; title: string } }
+  | { action: "card_created"; detail: { type: CardType; title: string; sprint?: SprintRef } }
   | {
       action: "card_updated";
       detail: { title?: { from: string; to: string }; detail_changed?: true };
     }
   | { action: "card_moved"; detail: { from: CardStatus; to: CardStatus; cause: MoveCause } }
+  | {
+      action: "card_scheduled";
+      /** null คือ Backlog */
+      detail: { from: SprintRef | null; to: SprintRef | null; cause: ScheduleCause };
+    }
   | { action: "card_assigned"; detail: { user_id: string; name: string } }
   | { action: "card_unassigned"; detail: { user_id: string | null; cause: UnassignCause } }
   | { action: "card_deleted"; detail?: undefined }
@@ -27,9 +38,11 @@ export type RecordedChange =
 
 /** สิ่งที่ส่งให้หน้าเว็บ มีเฉพาะค่าที่แสดง จึงไม่มีรหัสผู้ใช้ */
 export type CardChange =
-  | { action: "card_created"; title: string }
+  | { action: "card_created"; title: string; sprint?: string }
   | { action: "card_updated"; title?: { from: string; to: string }; detail_changed: boolean }
   | { action: "card_moved"; from: CardStatus; to: CardStatus; cause: MoveCause }
+  /** ชื่อสปรินต์ หรือ null คือ Backlog */
+  | { action: "card_scheduled"; from: string | null; to: string | null; cause: ScheduleCause }
   | { action: "card_assigned"; name: string }
   | { action: "card_unassigned"; name: string; cause: UnassignCause }
   | { action: "card_deleted" }
@@ -45,7 +58,13 @@ type Shown<A extends Action> = Omit<Extract<CardChange, { action: A }>, "action"
 
 // เพิ่มชนิดใหม่ใน RecordedChange แล้วต้องเพิ่มตัวอ่านที่นี่ จึงจะผ่านการตรวจชนิดข้อมูล
 const READERS: { [A in Action]: (fields: Fields, assignee: string) => Shown<A> | null } = {
-  card_created: readTitle,
+  card_created: ({ title, sprint }) => {
+    if (!isText(title)) return null;
+    // รายการก่อนมีสปรินต์ และการ์ดที่เพิ่มเข้า Backlog ไม่มีช่องนี้
+    if (sprint === undefined) return { title };
+    const name = readPlace(sprint);
+    return name ? { title, sprint: name } : null;
+  },
   card_updated: ({ title, detail_changed }) => {
     const isDetailChanged = detail_changed === true;
     if (title === undefined) return isDetailChanged ? { detail_changed: true } : null;
@@ -57,6 +76,12 @@ const READERS: { [A in Action]: (fields: Fields, assignee: string) => Shown<A> |
     const to = CARD_STATUSES.find((status) => status === fields.to);
     const cause = MOVE_CAUSES.find((known) => known === fields.cause);
     return from && to && cause ? { from, to, cause } : null;
+  },
+  card_scheduled: (fields) => {
+    const from = readPlace(fields.from);
+    const to = readPlace(fields.to);
+    const cause = SCHEDULE_CAUSES.find((known) => known === fields.cause);
+    return from !== undefined && to !== undefined && cause ? { from, to, cause } : null;
   },
   card_assigned: ({ name }) => (isText(name) ? { name } : null),
   card_unassigned: (fields, name) => {
@@ -90,6 +115,12 @@ export function readCardChange(
 
 function readTitle({ title }: Fields): { title: string } | null {
   return isText(title) ? { title } : null;
+}
+
+/** ชื่อสปรินต์ null คือ Backlog หรือ undefined ถ้าข้อมูลไม่ครบ */
+function readPlace(place: unknown): string | null | undefined {
+  if (place === null) return null;
+  return isFields(place) && isText(place.name) ? place.name : undefined;
 }
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";

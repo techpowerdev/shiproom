@@ -138,6 +138,7 @@ test("แก้ชื่อและรายละเอียด การข�
     assignee_id: null,
     detail: "ก\n\nข <b>",
     version: 2,
+    sprint: null,
     subtasks: [],
   });
   expect(await getCard(1)).toEqual(saved);

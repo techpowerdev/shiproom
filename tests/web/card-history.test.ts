@@ -12,6 +12,19 @@ const moved = { action: "card_moved", from: "todo", to: "in_progress" } as const
 
 test.each<[CardChange | null, string[]]>([
   [{ action: "card_created", title: "ทำเมนู" }, ['สร้างการ์ด "ทำเมนู"']],
+  [{ action: "card_created", title: "ทำเมนู", sprint: "สปรินต์ 2" }, ['สร้างการ์ด "ทำเมนู" ใน สปรินต์ 2']],
+  [
+    { action: "card_scheduled", from: null, to: "สปรินต์ 2", cause: "user" },
+    ["ย้ายจาก Backlog ไป สปรินต์ 2"],
+  ],
+  [
+    { action: "card_scheduled", from: "สปรินต์ 1", to: null, cause: "user" },
+    ["ย้ายจาก สปรินต์ 1 ไป Backlog"],
+  ],
+  [
+    { action: "card_scheduled", from: "สปรินต์ 2", to: null, cause: "sprint_deleted" },
+    ["ย้ายไป Backlog เพราะ สปรินต์ 2 ถูกลบ"],
+  ],
   [
     { action: "card_updated", title: { from: "ก", to: "ข" }, detail_changed: false },
     ['เปลี่ยนชื่อจาก "ก" เป็น "ข"'],

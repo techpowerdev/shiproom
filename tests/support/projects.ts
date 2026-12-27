@@ -30,6 +30,7 @@ export async function addCard(
     createCard({ ...context, actorName: "ทดสอบ" }, projectId, {
       title,
       type: "build",
+      sprintId: null,
       createKey: randomUUID(),
       limit: 1000,
     }),

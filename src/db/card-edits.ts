@@ -9,6 +9,7 @@ import {
   readCard,
   readFullCard,
   requireRoom,
+  type SprintRef,
 } from "./cards.ts";
 import { type ActorContext, addEvents } from "./events.ts";
 import { lockProject } from "./projects.ts";
@@ -69,7 +70,7 @@ export async function restoreCard(
   context: ActorContext,
   projectId: string,
   { number, openLimit }: { number: number; openLimit: number },
-): Promise<Card> {
+): Promise<Card & { sprint: SprintRef | null }> {
   const { client, orgId } = context;
   await lockProject(context, projectId);
   const { rows } = await client.query<Pick<CardRow, "id" | "status">>(
@@ -90,5 +91,6 @@ export async function restoreCard(
     [orgId, projectId, card.id, position],
   );
   await addEvents(context, projectId, [{ cardId: card.id, action: "card_restored" }]);
-  return readCard(context, projectId, number);
+  const { sprint } = await readFullCard(context, projectId, number);
+  return { ...(await readCard(context, projectId, number)), sprint };
 }
