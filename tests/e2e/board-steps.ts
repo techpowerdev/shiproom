@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
 import { queryE2eDatabase } from "../support/e2e-database.ts";
-import { expect, User } from "./fixtures.ts";
+import { expect, routeOnce, User } from "./fixtures.ts";
 
 export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 export const column = (page: Page, name: string) => page.getByRole("region", { name });
@@ -64,14 +64,10 @@ export const returnToTab = (page: Page) =>
 
 /** เซิร์ฟเวอร์ทำสำเร็จ แต่คำตอบไปไม่ถึงหน้าเว็บ */
 export const loseNextResponse = (page: Page, url: string) =>
-  page.route(
-    url,
-    async (route) => {
-      await route.fetch();
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  routeOnce(page, url, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
 
 export const panel = (page: Page) => page.locator("dialog.card-panel");
 export const cardLink = (page: Page, title: string) =>

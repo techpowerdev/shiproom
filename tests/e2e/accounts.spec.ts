@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, expectUsable, test, User } from "./fixtures.ts";
+import { expect, expectUsable, routeOnce, test, User } from "./fixtures.ts";
 
 test("เข้าสู่ระบบครั้งแรก สร้างองค์กร แล้วออกจากระบบ ด้วยคีย์บอร์ดอย่างเดียว (AC-2, AC-8)", async ({
   page,
@@ -191,14 +191,10 @@ test("สร้างสำเร็จแต่คำตอบหาย แล�
   const submit = page.getByRole("button", { name: "สร้างองค์กร", exact: true });
   const name = page.getByLabel("ชื่อองค์กร");
   // ให้เซิร์ฟเวอร์ทำงานจนเสร็จ แต่เบราว์เซอร์ไม่ได้คำตอบ
-  await page.route(
-    "**/api/v1/orgs",
-    async (route) => {
-      await route.fetch();
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  await routeOnce(page, "**/api/v1/orgs", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
   await name.fill("ชื่อแรก");
   await submit.click();
   await expect(page.getByRole("alert")).toContainText("ตรวจการเชื่อมต่อแล้วลองใหม่");
@@ -234,7 +230,7 @@ test("ออกจากระบบไม่สำเร็จต้องไ�
 });
 
 test("เปิดข้อมูลไม่สำเร็จแล้วกดลองใหม่ได้", async ({ page, user }) => {
-  await page.route("**/api/v1/me", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/api/v1/me", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "เปิดหน้านี้ไม่สำเร็จ" })).toBeVisible();
   await expectUsable(page);
@@ -243,7 +239,7 @@ test("เปิดข้อมูลไม่สำเร็จแล้วก�
 
   await user.signIn();
   await user.createOrg("ทีม");
-  await page.route("**/api/v1/orgs/*", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/api/v1/orgs/*", (route) => route.abort());
   await page.reload();
   await page.getByRole("button", { name: "ลองใหม่" }).click();
   await expect(page.getByRole("heading", { name: "ทีม" })).toBeVisible();
@@ -367,16 +363,12 @@ test("องค์กรในรายชื่อที่เข้าไม�
   await user.createOrg("ทีม");
   const url = page.url();
   const gone = "11111111-1111-4111-8111-111111111111";
-  await page.route(
-    "**/api/v1/me",
-    async (route) => {
-      const response = await route.fetch();
-      const me = await response.json();
-      me.orgs = [{ id: gone, name: "ที่ออกมาแล้ว", role: "member" }];
-      await route.fulfill({ response, json: me });
-    },
-    { times: 1 },
-  );
+  await routeOnce(page, "**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    me.orgs = [{ id: gone, name: "ที่ออกมาแล้ว", role: "member" }];
+    await route.fulfill({ response, json: me });
+  });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "ไม่พบองค์กรนี้" })).toBeVisible();
   await expect(page.getByRole("button", { name: "เลือกองค์กร" })).toBeVisible();

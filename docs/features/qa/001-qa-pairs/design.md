@@ -78,7 +78,7 @@ Migration ใหม่ เลขถัดจากไฟล์ล่าสุด
 | `qa_checks_cleared` | QA | `subtasks` เป็น `{ subtask_id, title }`, `cause` เป็น `build_left_review` หรือ `restored` |
 | `card_moved` | QA | `cause` เพิ่ม `build_left_review` และ `restored` |
 
-เพิ่มทุกชนิดและ `cause` ใหม่ใน `src/domain/card-events.ts` ของ `board/003` พร้อมข้อความตามสเปก และไม่ส่ง `subtask_id` ออกทาง API
+เพิ่มทุกชนิดและ `cause` ใหม่ใน `src/domain/card-events.ts` (ตัวบันทึก ตัวอ่าน และค่าที่ส่งออก) และข้อความตามสเปกใน `src/web/features/board/history-text.ts` โดยไม่ส่ง `subtask_id` ออกทาง API
 
 ถ้างานสร้างถูกลบอยู่ตอนที่ลบหรือกู้คืนการ์ด QA ยังบันทึกที่งานสร้างด้วย
 
