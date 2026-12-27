@@ -5,28 +5,29 @@ export const placeName = (place: SprintRef | null) => place?.name ?? "Backlog";
 type PlaceSelectProps = {
   id: string;
   label: string;
-  /** id ของสปรินต์ หรือค่าว่างคือ Backlog */
-  value: string;
+  /** null คือ Backlog */
+  value: SprintRef | null;
   places: SprintRef[];
-  /** ที่อยู่ปัจจุบัน ซึ่งอาจเพิ่งสร้างหรือจบไปแล้วจึงยังไม่อยู่ในรายการ */
-  current?: SprintRef | null;
   isDisabled?: boolean;
-  onChange: (sprintId: string) => void;
+  onChange: (place: SprintRef | null) => void;
 };
 
 /** เลือกว่าการ์ดอยู่ในสปรินต์ไหนหรือ Backlog */
 export function PlaceSelect(props: PlaceSelectProps) {
-  const { id, label, value, places, current, isDisabled = false, onChange } = props;
-  const isListed = !current || places.some((place) => place.id === current.id);
-  const options = isListed ? places : [current, ...places];
+  const { id, label, value, places, isDisabled = false, onChange } = props;
+  // ที่เลือกไว้อาจเพิ่งถูกสร้าง ลบ หรือจบไป ต้องยังแสดงตามจริงแทนการเลื่อนไปตัวเลือกอื่น
+  const isListed = !value || places.some((place) => place.id === value.id);
+  const options = isListed ? places : [value, ...places];
   return (
     <>
       <label htmlFor={id}>{label}</label>
       <select
         id={id}
-        value={value}
+        value={value?.id ?? ""}
         disabled={isDisabled}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) =>
+          onChange(options.find((place) => place.id === event.target.value) ?? null)
+        }
       >
         {options.map((place) => (
           <option key={place.id} value={place.id}>

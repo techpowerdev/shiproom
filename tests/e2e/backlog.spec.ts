@@ -384,6 +384,47 @@ test("เพิ่มการ์ดเข้าสปรินต์ที่�
   await expect(status(page)).toHaveText("เพิ่ม CAFE-2 ใน Backlog แล้ว");
 });
 
+test("หน้าอ่านใหม่หลังสปรินต์ที่เลือกถูกลบ การ์ดไม่เข้าที่อื่นเงียบๆ (AC-16)", async ({ page, user }) => {
+  await openBacklog(user);
+  await createSprint(page, { name: "ก" });
+  await createSprint(page, { name: "ข" });
+  await button(page, "เพิ่มการ์ด").click();
+  await titleField(page).fill("ชงกาแฟ");
+  await page.getByLabel("เพิ่มเข้า").selectOption("ข");
+  await deleteSprint(page, "ข");
+  await returnToTab(page);
+  await expect(page.locator(".backlog-section")).toHaveCount(2);
+  await expect(page.getByLabel("เพิ่มเข้า").locator("option:checked")).toHaveText("ข");
+  await inDialog(page, "เพิ่มการ์ด").click();
+  await expect(dialog(page).getByRole("alert")).toContainText("ถูกลบไปแล้ว");
+  await expect(titleField(page)).toHaveValue("ชงกาแฟ");
+  await expect(page.locator("[data-card]")).toHaveCount(0);
+});
+
+test("พิมพ์วันเริ่มทีละตัว วันจบเลื่อนตามโดยจำนวนวันคงเดิม", async ({ page, user }) => {
+  await openBacklog(user);
+  await button(page, "สร้างสปรินต์").click();
+  await page.getByLabel("วันเริ่ม").focus();
+  await page.keyboard.type("01052030");
+  await expect(page.getByLabel("วันเริ่ม")).toHaveValue("2030-01-05");
+  await expect(page.getByLabel("วันจบ")).toHaveValue("2030-01-18");
+  await expect(dialog(page)).toContainText("รวม 14 วัน");
+});
+
+test("ชื่อยาวสุดและไม่มีช่องว่างไม่ล้นจอ (AC-22)", async ({ page, user }) => {
+  await openBacklog(user, [{ title: "หนึ่ง" }]);
+  const name = "W".repeat(80);
+  await createSprint(page, { name, goal: "W".repeat(200) });
+  await expectUsable(page);
+  await button(page, "เลือก").click();
+  await pick(page, "หนึ่ง").check();
+  await button(page, "ย้ายไปที่ การ์ดที่เลือก").click();
+  await expectUsable(page);
+  await button(page, name).click();
+  await openCard(page, "หนึ่ง");
+  await expectUsable(page);
+});
+
 test("ย้ายเข้าสปรินต์จากบอร์ดได้ และแผงการ์ดบอกว่าอยู่ที่ไหน (AC-8, AC-14)", async ({ page, user }) => {
   await openBacklog(user, [{ title: "หนึ่ง" }, { title: "สอง" }]);
   await createSprint(page, { name: "รอบแรก" });
@@ -442,6 +483,26 @@ test("สร้าง ย้าย และลบด้วยคีย์บอ
   await page.keyboard.press("Enter");
   await expect(status(page)).toHaveText("ลบ สปรินต์ 1 แล้ว");
   await expect(titles(page, "Backlog")).toHaveText(["หนึ่ง"]);
+});
+
+test("ถูกเอาออกแล้วย้ายหลายใบหรือลบสปรินต์ ข้อมูลหายจากจอ (AC-19)", async ({ browser, page, user }) => {
+  await openBacklog(user, [{ title: "หนึ่ง" }]);
+  await createSprint(page, { name: "รอบแรก" });
+  const path = new URL(page.url()).pathname;
+  for (const action of ["ย้าย", "ลบ"]) {
+    const { page: other } = await addMember(browser, page);
+    await other.goto(path);
+    if (action === "ย้าย") {
+      await button(other, "เลือก").click();
+      await pick(other, "หนึ่ง").check();
+      await button(other, "ย้ายไปที่ การ์ดที่เลือก").click();
+    } else await manage(other, "รอบแรก", "ลบสปรินต์");
+    await removeMembers(orgIdOf(page));
+    await (action === "ย้าย" ? button(other, "รอบแรก") : inDialog(other, "ลบสปรินต์")).click();
+    await expect(section(other, "รอบแรก")).toHaveCount(0);
+    await expect(dialog(other)).toHaveCount(0);
+    await other.context().close();
+  }
 });
 
 test("สมาชิกใช้ได้ทุกอย่าง และถูกเอาออกแล้วข้อมูลหายจากจอ (AC-19)", async ({ browser, page, user }) => {

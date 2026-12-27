@@ -102,7 +102,9 @@ export function BacklogSection(props: BacklogSectionProps) {
           showMore={showMoreDone}
         />
       ) : (
-        isFiltered && !isDoneOpen && unsearched > 0 && <p>ยังไม่ได้ค้นใบที่เสร็จ {unsearched} ใบ</p>
+        isFiltered &&
+        (!isDoneOpen || done.loaded === undefined) &&
+        unsearched > 0 && <p>ยังไม่ได้ค้นใบที่เสร็จ {unsearched} ใบ</p>
       )}
       {isDoneOpen && isFiltered && done.loaded !== undefined && doneCards.length === 0 && (
         <p>ไม่มีใบที่เสร็จที่ตรง</p>

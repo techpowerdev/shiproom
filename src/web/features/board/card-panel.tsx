@@ -60,7 +60,7 @@ export function CardPanel(props: CardPanelProps) {
   const [isEditDirty, setIsEditDirty] = useState(false);
   const [hasNewSubtasks, setHasNewSubtasks] = useState(false);
   const isDirty = isEditDirty || hasNewSubtasks;
-  const [newPlace, setNewPlace] = useState<string>();
+  const [newPlace, setNewPlace] = useState<SprintRef | null>();
   const [newAssignee, setNewAssignee] = useState<string>();
   const [isAskingToDiscard, setIsAskingToDiscard] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -267,9 +267,8 @@ export function CardPanel(props: CardPanelProps) {
       () => (isMoved ? "เปลี่ยนลำดับแล้ว" : "การ์ดอยู่ตำแหน่งนั้นแล้ว หรือเพิ่งถูกย้ายไปช่องอื่น"),
     );
   };
-  const schedule = async (sprintId: string) => {
-    const place = places.find(({ id }) => id === sprintId) ?? null;
-    setNewPlace(sprintId);
+  const schedule = async (place: SprintRef | null) => {
+    setNewPlace(place);
     await run(
       async (commands) => ({
         ...merge(await commands.schedule([number], place?.id ?? null)),
@@ -277,7 +276,7 @@ export function CardPanel(props: CardPanelProps) {
       }),
       `ย้ายไป ${placeName(place)} แล้ว`,
     );
-    setNewPlace((shown) => (shown === sprintId ? undefined : shown));
+    setNewPlace((shown) => (shown === place ? undefined : shown));
   };
   const assign = async (user: string) => {
     setNewAssignee(user);
@@ -356,10 +355,9 @@ export function CardPanel(props: CardPanelProps) {
             <PlaceSelect
               id="card-place"
               label="อยู่ใน"
-              value={newPlace ?? card.sprint?.id ?? ""}
+              value={newPlace === undefined ? card.sprint : newPlace}
               places={places}
-              current={card.sprint}
-              onChange={(sprintId) => void schedule(sprintId)}
+              onChange={(place) => void schedule(place)}
             />
             <label htmlFor="card-assignee">ผู้รับผิดชอบ</label>
             <select

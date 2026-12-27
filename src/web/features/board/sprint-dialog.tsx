@@ -59,6 +59,8 @@ export function SprintDialog(props: SprintDialogProps) {
           ends_on: addDays(today, DEFAULT_SPRINT_DAYS - 1),
         },
   );
+  /** จำนวนวันล่าสุดที่ใช้ได้ */
+  const days = useRef(DEFAULT_SPRINT_DAYS);
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string>();
   const [latest, setLatest] = useState<Sprint>();
@@ -122,18 +124,16 @@ export function SprintDialog(props: SprintDialogProps) {
     if (!latest) void save(initial?.version ?? 0);
   };
 
-  const changeStart = (starts_on: string) =>
-    setFields((shown) => {
-      // ตอนสร้าง เลื่อนวันจบตามโดยคงจำนวนวันไว้ จึงไม่ต้องแก้สองช่อง
-      const canShift =
-        !initial &&
-        parseSprintDate(starts_on) &&
-        parseSprintDate(shown.starts_on) &&
-        parseSprintDate(shown.ends_on);
-      if (!canShift) return { ...shown, starts_on };
-      const days = countDays(shown.starts_on, shown.ends_on);
-      return { ...shown, starts_on, ends_on: addDays(starts_on, days - 1) };
-    });
+  const change = (next: SprintFields) => {
+    if (isKnownPeriod(next)) days.current = countDays(next.starts_on, next.ends_on);
+    setFields(next);
+  };
+  const changeStart = (starts_on: string) => {
+    // ตอนสร้าง เลื่อนวันจบตามโดยคงจำนวนวันไว้ จึงไม่ต้องแก้สองช่อง ระหว่างพิมพ์ปีวันที่ยังใช้ไม่ได้ จึงรอก่อน
+    const canShift = !initial && parseSprintDate(starts_on);
+    const ends_on = canShift ? addDays(starts_on, days.current - 1) : fields.ends_on;
+    setFields({ ...fields, starts_on, ends_on });
+  };
   const fieldProps = (field: keyof SprintFields) => ({
     id: `sprint-${field}`,
     value: fields[field],
@@ -164,7 +164,7 @@ export function SprintDialog(props: SprintDialogProps) {
           {...fieldProps("ends_on")}
           type="date"
           label="วันจบ"
-          onChange={(event) => setFields({ ...fields, ends_on: event.target.value })}
+          onChange={(event) => change({ ...fields, ends_on: event.target.value })}
         />
         <p>{describeLength(fields)}</p>
         {error && (
@@ -249,10 +249,11 @@ function findErrors({ name, goal, starts_on, ends_on }: SprintFields): Errors {
   return errors;
 }
 
-function describeLength({ starts_on, ends_on }: SprintFields): string {
-  const isKnown =
-    parseSprintDate(starts_on) && parseSprintDate(ends_on) && isSprintPeriod(starts_on, ends_on);
-  return isKnown
-    ? `รวม ${countDays(starts_on, ends_on)} วัน นับทั้งวันเริ่มและวันจบ`
+const isKnownPeriod = ({ starts_on, ends_on }: SprintFields) =>
+  Boolean(parseSprintDate(starts_on) && parseSprintDate(ends_on)) &&
+  isSprintPeriod(starts_on, ends_on);
+
+const describeLength = (fields: SprintFields) =>
+  isKnownPeriod(fields)
+    ? `รวม ${countDays(fields.starts_on, fields.ends_on)} วัน นับทั้งวันเริ่มและวันจบ`
     : `ยาวได้ 1–${MAX_SPRINT_DAYS} วัน นับทั้งวันเริ่มและวันจบ`;
-}

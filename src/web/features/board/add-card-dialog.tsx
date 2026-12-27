@@ -45,7 +45,7 @@ export function AddCardDialog(props: AddCardDialogProps) {
   const createKey = useRef(crypto.randomUUID());
   const [title, setTitle] = useState("");
   const [type, setType] = useState<CreatableCardType>("build");
-  const [sprintId, setSprintId] = useState("");
+  const [place, setPlace] = useState<SprintRef | null>(null);
   const [titleError, setTitleError] = useState<string>();
   const [error, setError] = useState<string>();
   const [addedBefore, setAddedBefore] = useState<Pick<Card, "number" | "title">>();
@@ -68,7 +68,6 @@ export function AddCardDialog(props: AddCardDialogProps) {
     setIsSaving(true);
     try {
       if (!(await isStillSignedInAs(userId))) return location.reload();
-      const place = places?.find(({ id }) => id === sprintId) ?? null;
       const fields = { title: validTitle, type, sprint: place?.id ?? null };
       onAdded(await createCard(orgId, project.id, fields, createKey.current), place);
     } catch (failure) {
@@ -79,7 +78,7 @@ export function AddCardDialog(props: AddCardDialogProps) {
         return setError("การ์ดที่เพิ่มครั้งก่อนถูกลบไปแล้ว กดเพิ่มอีกครั้งเพื่อสร้างใบใหม่");
       }
       if (reason === "sprint_not_found") {
-        setSprintId("");
+        setPlace(null);
         onPlaceGone?.();
         return setError("สปรินต์ที่เลือกถูกลบไปแล้ว จึงเปลี่ยนเป็น Backlog เลือกใหม่ได้ก่อนกดเพิ่ม");
       }
@@ -128,10 +127,10 @@ export function AddCardDialog(props: AddCardDialogProps) {
           <PlaceSelect
             id="card-place-new"
             label="เพิ่มเข้า"
-            value={sprintId}
+            value={place}
             places={places}
             isDisabled={isSaving}
-            onChange={setSprintId}
+            onChange={setPlace}
           />
         )}
         {error && (
