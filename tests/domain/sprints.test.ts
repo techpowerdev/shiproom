@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   checkSprintDelete,
   checkSprintEdit,
+  checkSprintStart,
   countDays,
   isSprintPeriod,
   parseSprintDate,
@@ -51,6 +52,14 @@ test("ความยาว 1–90 วัน นับทั้งวันเ�
   expect(isSprintPeriod("2026-01-01", "2026-03-31")).toBe(true);
   expect(isSprintPeriod("2026-01-01", "2026-04-01")).toBe(false);
   expect(isSprintPeriod("2026-01-02", "2026-01-01")).toBe(false);
+});
+
+test("เริ่มได้เมื่อมีการ์ดและไม่มีสปรินต์อื่นรันอยู่ (AC-11, BR-09)", () => {
+  expect(checkSprintStart({ runningName: undefined, hasCard: true })).toBeNull();
+  expect(checkSprintStart({ runningName: undefined, hasCard: false })?.reason).toBe("sprint_empty");
+  const busy = checkSprintStart({ runningName: "รอบแรก", hasCard: false });
+  expect(busy).toMatchObject({ reason: "another_sprint_running", rule: "BR-09" });
+  expect(busy?.message).toContain("รอบแรก");
 });
 
 const PERIOD = { starts_on: "2026-01-01", ends_on: "2026-01-10" };

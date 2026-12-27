@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeEach, expect, inject, test } from "vitest";
 import { createPool } from "../../src/db/pool.ts";
+import { withOrg } from "../../src/db/with-org.ts";
 import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
@@ -433,6 +434,21 @@ test("ลบสปรินต์ที่มีการ์ดเสร็จ 5
   expect(rows).toEqual([{ cards: 5000, total: 5000 }]);
 });
 
+test("สร้าง ใส่การ์ด แล้วลบสปรินต์ซ้ำหลายรอบ ตำแหน่งไม่โตเป็นเท่าตัว (AC-7)", async () => {
+  await seed(3);
+  for (let i = 0; i < 12; i++) {
+    const sprint = await create();
+    await ok(await act("move_cards", { cards: [1], status: "in_progress" }));
+    await ok(await schedule([1, 3], sprint.id));
+    await ok(await act("move_cards", { cards: [1], status: "todo", before: 2 }));
+    expect((await act("delete_sprint", { sprint: sprint.id })).status).toBe(204);
+  }
+  const { rows } = await db.query("SELECT max(position) AS top FROM cards WHERE project_id = $1", [
+    projectId,
+  ]);
+  expect(rows[0].top).toBeLessThan(100);
+});
+
 test("ย้ายการ์ดแล้วสถานะ ผู้รับผิดชอบ และงานย่อยคงเดิม และไปท้ายสถานะเดิมตามลำดับที่ส่ง (AC-8, AC-17)", async () => {
   const sprint = await create({ name: "รอบแรก" });
   await seed(4);
@@ -563,35 +579,53 @@ test("BR-09 เริ่มสองสปรินต์พร้อมกั�
   expect(problem.details?.[0]?.rule).toBe("BR-09");
 });
 
-test("BR-09 ฐานข้อมูลไม่ยอมให้มีสองสปรินต์ที่รันอยู่ และลบสปรินต์ที่มีการ์ดไม่ได้ (AC-7, AC-11)", async () => {
+test("BR-09 ฐานข้อมูลไม่ยอมให้มีสองสปรินต์ที่รันอยู่ (AC-11)", async () => {
   const [one, two] = [await create(), await create()];
   await seed(1, { sprint: one.id });
   const run = "UPDATE sprints SET status = 'running', started_at = now() WHERE id = $1";
   await db.query(run, [one.id]);
   await expect(db.query(run, [two.id])).rejects.toThrow("one_running_sprint");
-  await expect(db.query("DELETE FROM sprints WHERE id = $1", [one.id])).rejects.toThrow(
+});
+
+/** รันหนึ่งคำสั่งด้วยบัญชีของแอปในฐานะองค์กรนี้ */
+const asApp = (sql: string, values: unknown[] = []) =>
+  withOrg(pool, orgId, member.id, ({ client }) => client.query(sql, values));
+
+test("บัญชีของแอปลบสปรินต์ที่มีการ์ด และชี้การ์ดไปสปรินต์ของโปรเจกต์หรือองค์กรอื่นไม่ได้ (AC-7, AC-18)", async () => {
+  const mine = await create();
+  await seed(1, { sprint: mine.id });
+  await expect(asApp("DELETE FROM sprints WHERE id = $1", [mine.id])).rejects.toThrow(
     "foreign key",
   );
+  const sibling = await newProject(pool, owner, orgId, "OTHER");
+  const inSibling = await sprintOf(await act("create_sprint", plan(), { project: sibling.id }));
+  for (const id of [inSibling.id, (await sprintOfOtherOrg()).id]) {
+    await expect(
+      asApp("UPDATE cards SET sprint_id = $1 WHERE project_id = $2", [id, projectId]),
+    ).rejects.toThrow("foreign key");
+  }
+  expect(await placesOf()).toEqual({ 1: mine.id });
 });
 
-test("ฐานข้อมูลไม่ยอมให้การ์ดชี้ไปสปรินต์ของโปรเจกต์อื่น (AC-18)", async () => {
-  const other = await newProject(pool, owner, orgId, "OTHER");
-  const theirs = await sprintOf(await act("create_sprint", plan(), { project: other.id }));
-  await seed(1);
-  await expect(
-    db.query("UPDATE cards SET sprint_id = $1 WHERE project_id = $2", [theirs.id, projectId]),
-  ).rejects.toThrow("foreign key");
+test("บัญชีของแอปอ่าน แก้ และลบสปรินต์ขององค์กรอื่นไม่ได้ และแก้คีย์ไม่ได้ (AC-18)", async () => {
+  const { id } = await sprintOfOtherOrg();
+  for (const sql of [
+    "SELECT * FROM sprints WHERE id = $1",
+    "UPDATE sprints SET name = 'x' WHERE id = $1",
+    "DELETE FROM sprints WHERE id = $1",
+  ]) {
+    expect((await asApp(sql, [id])).rowCount, sql).toBe(0);
+  }
+  await expect(asApp("UPDATE sprints SET create_key = 'x'")).rejects.toThrow("permission denied");
 });
 
-test("บัญชีของแอปแก้สปรินต์ขององค์กรอื่นไม่ได้ และแก้ผู้สร้างคีย์ไม่ได้ (AC-18)", async () => {
-  const { id } = await create();
-  expect((await pool.query("SELECT * FROM sprints WHERE id = $1", [id])).rowCount).toBe(0);
-  expect((await pool.query("UPDATE sprints SET name = 'x' WHERE id = $1", [id])).rowCount).toBe(0);
-  expect((await pool.query("DELETE FROM sprints WHERE id = $1", [id])).rowCount).toBe(0);
-  await expect(pool.query("UPDATE sprints SET create_key = 'x'")).rejects.toThrow(
-    "permission denied",
-  );
-});
+async function sprintOfOtherOrg(): Promise<Sprint> {
+  const stranger = await signIn(pool);
+  const org = await newOrgId(pool, stranger);
+  const { id: project } = await newProject(pool, stranger, org, "THEIRS");
+  const from = new Browser(app, ORIGIN).as(stranger);
+  return sprintOf(await act("create_sprint", plan(), { from, org, project }));
+}
 
 test("เพิ่มการ์ดเข้าสปรินต์หรือ Backlog และส่งซ้ำได้แม้สปรินต์ถูกลบ (AC-16, AC-17)", async () => {
   const sprint = await create({ name: "รอบแรก" });
@@ -629,6 +663,8 @@ test("เพิ่มการ์ดเข้าสปรินต์หรื�
 test("บันทึกประวัติไม่ได้ ไม่มีอะไรเปลี่ยน (AC-17)", async () => {
   const sprint = await create();
   await seed(1);
+  const filled = await create();
+  await seed(1, { sprint: filled.id });
   await db.query(
     `ALTER TABLE events ADD CONSTRAINT no_events_${projectId.replaceAll("-", "")}
      CHECK (project_id <> '${projectId}')`,
@@ -638,6 +674,7 @@ test("บันทึกประวัติไม่ได้ ไม่มี�
       expect((await schedule([1], sprint.id)).status).toBe(500);
       const card = { title: "ก", type: "build", sprint: sprint.id };
       expect((await act("create_card", card)).status).toBe(500);
+      expect((await act("delete_sprint", { sprint: filled.id })).status).toBe(500);
     });
   } finally {
     await db.query(`ALTER TABLE events DROP CONSTRAINT no_events_${projectId.replaceAll("-", "")}`);

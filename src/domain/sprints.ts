@@ -69,6 +69,24 @@ export function checkSprintEdit(
   return null;
 }
 
+/** เหตุผลที่เริ่มสปรินต์ที่วางไว้ไม่ได้ หรือ null ถ้าเริ่มได้ (BR-09) */
+export function checkSprintStart({
+  runningName,
+  hasCard,
+}: {
+  runningName: string | undefined;
+  hasCard: boolean;
+}): Rejection | null {
+  if (runningName !== undefined) {
+    return {
+      reason: "another_sprint_running",
+      rule: "BR-09",
+      message: `${runningName} กำลังรันอยู่ แต่ละโปรเจกต์รันได้ทีละสปรินต์ ต้องจบอันนั้นก่อน`,
+    };
+  }
+  return hasCard ? null : { reason: "sprint_empty", message: "เพิ่มการ์ดอย่างน้อยหนึ่งใบก่อนเริ่ม" };
+}
+
 /** เหตุผลที่ลบสปรินต์ไม่ได้ หรือ null ถ้าลบได้ */
 export function checkSprintDelete(status: SprintStatus): Rejection | null {
   if (status === "done") return SPRINT_DONE;

@@ -12,28 +12,37 @@ export async function scheduleCards(
   projectId: string,
   { numbers, sprintId }: { numbers: number[]; sprintId: string | null },
 ): Promise<Card[]> {
-  const { client, orgId } = context;
   await lockProject(context, projectId);
   const cards = await findCards(context, projectId, numbers);
   const target = sprintId === null ? null : await findOpenSprint(context, projectId, sprintId);
 
   const moving = cards.filter(({ sprint_id }) => sprint_id !== sprintId);
   if (moving.length > 0) {
-    await client.query(
-      `UPDATE public.cards c SET sprint_id = $3, position = placed.position
-       FROM unnest($4::integer[], $5::double precision[]) AS placed (number, position)
-       WHERE c.org_id = $1 AND c.project_id = $2 AND c.number = placed.number`,
-      [
-        orgId,
-        projectId,
-        sprintId,
-        moving.map(({ number }) => number),
-        await positionsAtEnd(context, projectId, moving),
-      ],
-    );
+    await moveToEnd(context, projectId, moving, target);
     await addScheduleEvents(context, projectId, moving, target, "user");
   }
   return readCards(context, projectId, numbers);
+}
+
+/** ย้ายไปท้ายสถานะเดิมของแต่ละใบ ตามลำดับที่ส่ง */
+async function moveToEnd(
+  context: OrgContext,
+  projectId: string,
+  cards: { number: number; status: CardStatus }[],
+  target: Sprint | null,
+): Promise<void> {
+  await context.client.query(
+    `UPDATE public.cards c SET sprint_id = $3, position = placed.position
+     FROM unnest($4::integer[], $5::double precision[]) AS placed (number, position)
+     WHERE c.org_id = $1 AND c.project_id = $2 AND c.number = placed.number`,
+    [
+      context.orgId,
+      projectId,
+      target?.id ?? null,
+      cards.map(({ number }) => number),
+      await positionsAtEnd(context, projectId, cards),
+    ],
+  );
 }
 
 /** ตำแหน่งท้ายสถานะเดิมของแต่ละใบ ตามลำดับที่ส่ง */
@@ -52,25 +61,25 @@ async function positionsAtEnd(
   return positions;
 }
 
-/**
- * ย้ายการ์ดทุกใบของสปรินต์ไปท้าย Backlog ก่อนลบสปรินต์ รวมถึงใบที่ลบแล้วซึ่งอาจถูกกู้คืน
- * เลื่อนตำแหน่งเท่ากันทุกใบ ลำดับจึงคงเดิมโดยไม่ต้อง join ซึ่งช้ามากเมื่อมีใบที่เสร็จหลายพันใบ
- */
+/** ย้ายการ์ดทุกใบของสปรินต์ไปท้าย Backlog ก่อนลบสปรินต์ รวมถึงใบที่ลบแล้วซึ่งอาจถูกกู้คืน */
 export async function returnToBacklog(
   context: ActorContext,
   projectId: string,
   sprint: Sprint,
 ): Promise<void> {
-  const { client, orgId } = context;
-  const { rows: cards } = await client.query<{ id: string; sprint_id: string }>(
-    `UPDATE public.cards SET sprint_id = NULL, position = position + 1 +
-       (SELECT max(position) FROM public.cards WHERE org_id = $1 AND project_id = $2) -
-       (SELECT min(position) FROM public.cards
-        WHERE org_id = $1 AND project_id = $2 AND sprint_id = $3)
+  const { rows: cards } = await context.client.query<{
+    id: string;
+    number: number;
+    status: CardStatus;
+    sprint_id: string;
+  }>(
+    `SELECT id, number, status, sprint_id FROM public.cards
      WHERE org_id = $1 AND project_id = $2 AND sprint_id = $3
-     RETURNING id, $3::uuid AS sprint_id`,
-    [orgId, projectId, sprint.id],
+     ORDER BY position, number`,
+    [context.orgId, projectId, sprint.id],
   );
+  if (cards.length === 0) return;
+  await moveToEnd(context, projectId, cards, null);
   await addScheduleEvents(context, projectId, cards, null, "sprint_deleted");
 }
 

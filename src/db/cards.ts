@@ -123,9 +123,14 @@ export const listDoneCards = (
     page,
     "done_at",
     `c.done_at IS NOT NULL AND c.deleted_at IS NULL${
-      sprintId === undefined ? "" : " AND c.sprint_id IS NOT DISTINCT FROM $6::uuid"
+      // แยกสองแบบเพราะ IS NOT DISTINCT FROM ใช้ index ค้นไม่ได้
+      sprintId === undefined
+        ? ""
+        : sprintId === null
+          ? " AND c.sprint_id IS NULL"
+          : " AND c.sprint_id = $6::uuid"
     }`,
-    { values: sprintId === undefined ? [] : [sprintId] },
+    { values: sprintId ? [sprintId] : [] },
   );
 
 /** การ์ดที่ลบและยังกู้คืนได้ จากล่าสุดไปเก่าสุด */

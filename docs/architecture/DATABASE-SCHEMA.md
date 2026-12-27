@@ -53,7 +53,7 @@ erDiagram
 
 ### ตารางที่มีกติกามากที่สุด
 
-ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา ส่วนที่สร้างแล้วอยู่ใน design ของ [board/001](../features/board/001-projects-and-board/design.md#ข้อมูล) กับ [board/002](../features/board/002-cards-and-subtasks/design.md#ข้อมูล) และ migration ที่เหลือเป็นแนวทางของสเปกถัดไป
+ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา ส่วนที่สร้างแล้วอยู่ใน design ของ [board/001](../features/board/001-projects-and-board/design.md#ข้อมูล) [board/002](../features/board/002-cards-and-subtasks/design.md#ข้อมูล) กับ [sprints/001](../features/sprints/001-plan-and-start/design.md#ข้อมูล) และ migration ที่เหลือเป็นแนวทางของสเปกถัดไป
 
 ```sql
 CREATE TABLE organizations (

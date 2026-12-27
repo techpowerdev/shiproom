@@ -34,7 +34,7 @@
 | 403 | `FORBIDDEN` | ยืนยันตัวตนแล้ว แต่ไม่มีสิทธิ์ทำสิ่งนี้ หรือคำขอมาจากเว็บอื่น (ข้อมูลขององค์กรอื่นใช้ `404`) |
 | 404 | `NOT_FOUND` | ไม่พบ หรือเป็นขององค์กรอื่น ตอบเหมือนกันเสมอ ถ้าเข้าถึงโปรเจกต์ได้แต่ไม่พบสิ่งข้างใน `details` มี `reason` เป็น `card_not_found`, `subtask_not_found` หรือ `sprint_not_found` |
 | 409 | `CONFLICT` | ข้อมูลถูกแก้ไปแล้ว `Idempotency-Key` เดิมมากับข้อมูลที่ต่างไป หรือสถานะตอนนี้ทำไม่ได้ (บอกเหตุผลใน `details`) |
-| 422 | `RULE_REJECTED` | ผิดกติกา `details` มี `reason` และ `card` ของทุกใบที่ผิด และ `rule` เมื่อตรงกับ BR |
+| 422 | `RULE_REJECTED` | ผิดกติกา `details` มี `reason` และ `card` ของทุกใบที่ผิด (การปฏิเสธของสปรินต์ไม่มี `card`) และ `rule` เมื่อตรงกับ BR |
 | 429 | `RATE_LIMITED` | เรียกถี่เกินไป |
 | 500 | `INTERNAL` | ระบบผิดพลาด |
 | 503 | `BUSY` | รอคำสั่งอื่นนานเกินไป ไม่มีอะไรเปลี่ยน ส่งใหม่ได้ตาม `Retry-After` |
@@ -64,7 +64,7 @@
 | GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ด การ์ดที่ยังไม่เสร็จทุกใบ ที่เสร็จล่าสุด 50 ใบ ชื่อสมาชิก และสปรินต์ที่ยังไม่จบ | สมาชิก | `board/001`, `board/002`, `sprints/001` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards` | การ์ดที่เสร็จ (`status=done`) หรือที่ลบและยังกู้คืนได้ (`deleted=true`) แบ่งหน้าด้วย `cursor` ใบที่เสร็จกรองด้วย `sprint` ได้ เป็นรหัสสปรินต์หรือ `none` คือ Backlog | สมาชิก | `board/002`, `sprints/001` |
 | GET | `/api/v1/orgs/:org/projects/:project/backlog` | สปรินต์ที่ยังไม่จบ การ์ดที่ยังไม่เสร็จทุกใบพร้อมที่อยู่ จำนวนที่เสร็จของแต่ละส่วน และวันนี้ตามเขตเวลาขององค์กร | สมาชิก | `sprints/001` |
-| GET | `/api/v1/orgs/:org/projects/:project/cards/:no` | การ์ดหนึ่งใบพร้อมรายละเอียดและงานย่อย | สมาชิก | `board/002` |
+| GET | `/api/v1/orgs/:org/projects/:project/cards/:no` | การ์ดหนึ่งใบพร้อมรายละเอียด งานย่อย และสปรินต์ที่อยู่ | สมาชิก | `board/002`, `sprints/001` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no/events` | ประวัติของการ์ดที่ยังไม่ถูกลบ จากใหม่ไปเก่า แบ่งหน้าด้วย `cursor` | สมาชิก | `board/003` |
 | POST | `/api/v1/orgs/:org/projects/:project/actions/:name` | ทำหนึ่งคำสั่ง แต่ละคำสั่งลงทะเบียนเป็น path ของตัวเอง | ตามคำสั่ง | ตามตารางล่าง |
 | GET | `/api/v1/orgs/:org/projects/:project/live` | อัปเดตสด (SSE) | สมาชิก | `board/004` |

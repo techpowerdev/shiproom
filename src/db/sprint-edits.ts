@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { checkSprintDelete, checkSprintEdit } from "../domain/sprints.ts";
+import { checkSprintDelete, checkSprintEdit, checkSprintStart } from "../domain/sprints.ts";
 import { returnToBacklog } from "./card-schedule.ts";
 import type { ActorContext } from "./events.ts";
 import { lockProject } from "./projects.ts";
@@ -146,24 +146,13 @@ export async function startSprint(
   const running = (await listOpenSprints(context, projectId)).find(
     ({ status }) => status === "running",
   );
-  if (running) {
-    throw new SprintRejectedError({
-      reason: "another_sprint_running",
-      rule: "BR-09",
-      message: `${running.name} กำลังรันอยู่ แต่ละโปรเจกต์รันได้ทีละสปรินต์ ต้องจบอันนั้นก่อน`,
-    });
-  }
-  const { rowCount: hasCard } = await client.query(
+  const { rowCount } = await client.query(
     `SELECT 1 FROM public.cards
      WHERE org_id = $1 AND project_id = $2 AND sprint_id = $3 AND deleted_at IS NULL LIMIT 1`,
     [orgId, projectId, id],
   );
-  if (!hasCard) {
-    throw new SprintRejectedError({
-      reason: "sprint_empty",
-      message: "เพิ่มการ์ดอย่างน้อยหนึ่งใบก่อนเริ่ม",
-    });
-  }
+  const rejection = checkSprintStart({ runningName: running?.name, hasCard: rowCount === 1 });
+  if (rejection) throw new SprintRejectedError(rejection);
   const today = await readToday(context);
   if (starts_on !== today) return { result: "day_changed", today };
 
