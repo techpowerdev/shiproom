@@ -240,6 +240,25 @@ h2 + .rows {
   margin-top: 0;
 }
 
+.copy-row {
+  display: flex;
+  gap: 8px;
+}
+
+.copy-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.copy-row .button {
+  flex: none;
+  margin-top: 0;
+}
+
+.copy-field p:empty {
+  margin: 0;
+}
+
 p[tabindex="-1"]:focus {
   outline: none;
   box-shadow: none;

@@ -366,8 +366,12 @@ test("มอบหมายให้สมาชิก ชื่อซ้ำก�
   ).toHaveCount(2);
 
   // ออกจากองค์กรระหว่างที่เปิดแผงไว้ เลือกแล้วต้องบอกว่ามอบหมายไม่ได้
+  // บอร์ดอ่านใหม่หลังทุกคำสั่ง ต้องรออ่านเสร็จก่อน ไม่อย่างนั้นตัวเลือกอาจหายไปก่อนได้เลือก
+  const isBoardRead = (url: string) => /\/projects\/[^/]+$/.test(url);
+  const refreshed = page.waitForResponse((response) => isBoardRead(response.url()));
   await assignee.selectOption("");
   await expect(status(page)).toHaveText("เอาผู้รับผิดชอบออกแล้ว");
+  await (await refreshed).finished();
   await removeMembers(orgIdOf(page));
   await assignee.selectOption(memberId);
   await expect(panel(page).getByRole("alert")).toHaveText("คนนี้ไม่ได้อยู่ในองค์กรแล้ว เลือกคนอื่น");
