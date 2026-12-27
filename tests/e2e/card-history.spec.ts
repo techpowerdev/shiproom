@@ -12,7 +12,7 @@ import {
   panel,
   returnToTab,
 } from "./board-steps.ts";
-import { expect, expectUsable, test, type User } from "./fixtures.ts";
+import { expect, expectUsable, routeOnce, test, type User } from "./fixtures.ts";
 
 const EVENTS_URL = /\/cards\/\d+\/events/;
 const items = (page: Page) => panel(page).locator(".history > li");
@@ -164,7 +164,7 @@ test("อ่านประวัติไม่สำเร็จแล้ว�
   await openHistory(user);
   await seedEvents(page, { count: 24 });
   await page.getByLabel("เพิ่มงานย่อย บรรทัดละข้อ").fill("พิมพ์ค้าง");
-  await page.route(EVENTS_URL, (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/cards/*/events*", (route) => route.abort());
   await toggle(page).click();
   await toggle(page).click();
   await expect(panel(page).getByText(/^อ่านประวัติไม่สำเร็จ/)).toBeVisible();
@@ -173,7 +173,7 @@ test("อ่านประวัติไม่สำเร็จแล้ว�
   await expect(items(page)).toHaveCount(20);
   await expect(items(page).first()).toBeFocused();
 
-  await page.route(EVENTS_URL, (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/cards/*/events*", (route) => route.abort());
   await inPanel(page, "ดูเพิ่ม").click();
   await expect(panel(page).getByText(/^อ่านประวัติไม่สำเร็จ/)).toBeVisible();
   await expect(items(page)).toHaveCount(20);
