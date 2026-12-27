@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { DISCOVER, mcpHeaders } from "../support/agents.ts";
 import { queryE2eDatabase } from "../support/e2e-database.ts";
 import {
@@ -73,6 +73,10 @@ test("เพิ่ม agent แล้วต่อได้ และ token แ�
     `claude mcp add --transport http shiproom-cafe ${new URL(page.url()).origin}/mcp --header "Authorization: Bearer ${token}"`,
   );
   await expect(page.getByLabel(/^ถ้าเคยต่อ ShipRoom/)).toHaveValue("claude mcp remove shiproom-cafe");
+  await expect(page.getByLabel(/^ตรวจว่าต่อได้แล้ว/)).toHaveValue("claude mcp list");
+  await expect(dialog(page)).toContainText(
+    "บรรทัด shiproom-cafe ต้องขึ้นว่า Connected ถ้าไม่ขึ้น ให้รันอีกครั้ง",
+  );
   await page.getByText("ใช้ agent อื่น").click();
   await expect(page.getByLabel("Token", { exact: true })).toHaveValue(token);
   await expectUsable(page);
@@ -186,6 +190,7 @@ test("ทุกค่าที่ต้องเอาไปใช้มีป�
   await expect(page.getByText("คัดลอกแล้ว")).toBeHidden();
   await page.getByText("ใช้ agent อื่น").click();
   await button(page, "คัดลอก ถ้าเคยต่อ ShipRoom ในโฟลเดอร์นี้ ให้รันคำสั่งนี้ก่อน").click();
+  await button(page, "คัดลอก ตรวจว่าต่อได้แล้ว ให้รันในโฟลเดอร์เดิม").click();
   await button(page, "คัดลอก ที่อยู่ MCP").click();
   await button(page, "คัดลอก Token").click();
   await expect(page.getByText("คัดลอกแล้ว").last()).toBeVisible();
@@ -193,6 +198,7 @@ test("ทุกค่าที่ต้องเอาไปใช้มีป�
   expect(await page.evaluate("window.copied")).toEqual([
     shown,
     "claude mcp remove shiproom-cafe",
+    "claude mcp list",
     `${new URL(page.url()).origin}/mcp`,
     shown.match(TOKEN)?.[0],
   ]);
@@ -296,6 +302,56 @@ test("ออก token ใหม่แล้วของเก่าใช้ไ�
   expect(await connect(page, fresh)).toBe(200);
 });
 
+/** กด Tab จนถึงปุ่มหรือช่องที่ต้องการ */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let i = 0; i < 12; i++) {
+    if (await target.evaluate((element) => element.matches(":focus"))) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
+test("ออก token ใหม่และคัดลอกทุกค่าได้ด้วยคีย์บอร์ดอย่างเดียว (AC-14, AC-15)", async ({ page, user }) => {
+  await openTeam(user);
+  const old = await addAgent(page, "Claude");
+  await page.evaluate(`
+    window.copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text) => void copied.push(text) },
+      configurable: true,
+    });
+  `);
+  await tabTo(page, button(page, "ออก token ใหม่ Claude"));
+  await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "ออก token ใหม่"));
+  await page.keyboard.press("Enter");
+  await expect(button(page, "คัดลอกคำสั่ง")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "คัดลอก ถ้าเคยต่อ ShipRoom ในโฟลเดอร์นี้ ให้รันคำสั่งนี้ก่อน"));
+  await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "คัดลอก ตรวจว่าต่อได้แล้ว ให้รันในโฟลเดอร์เดิม"));
+  await page.keyboard.press("Enter");
+  await tabTo(page, page.locator("summary"));
+  await page.keyboard.press("Enter");
+  for (const name of ["คัดลอก ที่อยู่ MCP", "คัดลอก Token"]) {
+    await tabTo(page, button(page, name));
+    await page.keyboard.press("Enter");
+  }
+  const shown = await command(page).inputValue();
+  const token = shown.match(TOKEN)?.[0];
+  expect(token).not.toBe(old);
+  expect(await page.evaluate("window.copied")).toEqual([
+    shown,
+    "claude mcp remove shiproom-cafe",
+    "claude mcp list",
+    `${new URL(page.url()).origin}/mcp`,
+    token,
+  ]);
+  await tabTo(page, button(page, "เสร็จแล้ว"));
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toBeHidden();
+});
+
 test("เอาออกด้วยคีย์บอร์ดแล้วต่อไม่ได้ (AC-5, AC-15)", async ({ page, user }) => {
   await openTeam(user);
   await nameField(page).focus();
@@ -306,12 +362,7 @@ test("เอาออกด้วยคีย์บอร์ดแล้วต�
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toBeHidden();
 
-  const remove = button(page, "เอาออก Claude");
-  for (let i = 0; i < 6; i++) {
-    if (await remove.evaluate((element) => element.matches(":focus"))) break;
-    await page.keyboard.press("Tab");
-  }
-  await expect(remove).toBeFocused();
+  await tabTo(page, button(page, "เอาออก Claude"));
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toContainText("เอา Claude ออกจาก ร้านกาแฟ ใช่ไหม");
   await expect(button(page, "ยกเลิก")).toBeFocused();

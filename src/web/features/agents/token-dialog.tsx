@@ -1,7 +1,13 @@
 import { CopyField } from "../../components/copy-field.tsx";
 import { Dialog } from "../../components/dialog.tsx";
 import type { IssuedToken } from "./api.ts";
-import { connectCommand, disconnectCommand, mcpUrl } from "./connect-command.ts";
+import {
+  CHECK_COMMAND,
+  connectCommand,
+  disconnectCommand,
+  mcpUrl,
+  serverName,
+} from "./connect-command.ts";
 
 type TokenDialogProps = {
   issued: IssuedToken;
@@ -37,6 +43,11 @@ export function TokenDialog({ issued, projectKey, expiresAt, onClose }: TokenDia
         label="ถ้าเคยต่อ ShipRoom ในโฟลเดอร์นี้ ให้รันคำสั่งนี้ก่อน"
         value={disconnectCommand(projectKey)}
       />
+      <CopyField label="ตรวจว่าต่อได้แล้ว ให้รันในโฟลเดอร์เดิม" value={CHECK_COMMAND} />
+      <p>
+        บรรทัด <code>{serverName(projectKey)}</code> ต้องขึ้นว่า <code>Connected</code> ถ้าไม่ขึ้น ให้รันอีกครั้ง
+        เพราะระบบอาจเพิ่งตื่น
+      </p>
       <ul className="token-warnings">
         <li>ใครมี token นี้ใช้แทน agent ได้ ห้ามใส่ใน repo</li>
         <li>คำสั่งนี้เก็บ token ไว้ในเครื่องที่รัน และอาจค้างในประวัติของ shell</li>
