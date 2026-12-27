@@ -289,6 +289,36 @@ dialog form {
   text-decoration: none;
 }
 
+.project-bar {
+  min-height: calc(var(--touch-size) + 8px);
+  padding-top: 0;
+}
+
+.project-switch-name {
+  flex: 1;
+}
+
+.project-nav {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.project-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-size);
+  padding: 4px 12px;
+  color: var(--color-on-brand);
+  text-decoration: none;
+}
+
+.project-nav a[aria-current] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
 .menu {
   position: relative;
 }

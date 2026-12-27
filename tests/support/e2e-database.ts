@@ -2,13 +2,13 @@ import pg from "pg";
 import { LOCAL_ADMIN_URL, parseLocalUrl } from "../../src/db/local-database.ts";
 
 /** ฐานข้อมูลของ e2e-server ใช้เตรียมข้อมูลที่ยังสร้างผ่านหน้าจอไม่ได้ */
-export async function queryE2eDatabase(sql: string, values: unknown[]): Promise<void> {
+export async function queryE2eDatabase(sql: string, values: unknown[]): Promise<object[]> {
   const url = parseLocalUrl(LOCAL_ADMIN_URL);
   url.pathname = "/shiproom_test_e2e";
   const client = new pg.Client({ connectionString: url.href });
   await client.connect();
   try {
-    await client.query(sql, values);
+    return (await client.query(sql, values)).rows;
   } finally {
     await client.end();
   }

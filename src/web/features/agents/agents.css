@@ -1,0 +1,45 @@
+.agent-add {
+  max-width: 560px;
+}
+
+.token-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.token-dialog label,
+.token-dialog details {
+  margin-top: 16px;
+}
+
+.connect-command {
+  resize: none;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+}
+
+.token-dialog code {
+  color: var(--color-text);
+}
+
+.token-warnings {
+  margin-top: 16px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.token-dialog summary {
+  min-height: var(--touch-size);
+  align-content: center;
+  cursor: pointer;
+}
+
+.agent-mark {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 4px;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}

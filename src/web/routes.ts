@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { OrgPageProps } from "./components/org-screen.tsx";
+import { routes as agentRoutes } from "./features/agents/routes.ts";
 import { routes as boardRoutes } from "./features/board/routes.ts";
 import { MembersPage } from "./pages/members-page.tsx";
 import { OrgPage } from "./pages/org-page.tsx";
@@ -17,6 +18,7 @@ const orgRoutes: OrgRoute[] = [
   { path: /^$/, Page: OrgPage },
   { path: /^\/members$/, Page: MembersPage },
   ...boardRoutes,
+  ...agentRoutes,
 ];
 
 export function matchOrgRoute(pathname: string) {

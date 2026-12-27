@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { MAX_PENDING_INVITES, parseInviteEmail } from "../../domain/invites.ts";
 import {
   type CreatedInvite,
@@ -20,6 +20,7 @@ import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import { InviteLink } from "../components/invite-link.tsx";
 import { type OrgPageProps, OrgScreen } from "../components/org-screen.tsx";
 import { PageHeading } from "../components/page-heading.tsx";
+import { ResultMessage } from "../components/result-message.tsx";
 import { Link, navigate } from "../router.tsx";
 
 type Team = { org: Org; members: Member[]; invites: Invite[] };
@@ -154,7 +155,7 @@ function TeamView({ me, org, members, invites, refresh, reload, onSignedOut }: T
       <p>
         <Link href={`/o/${org.id}`}>กลับไป {org.name}</Link>
       </p>
-      {message && <Message key={message.text} {...message} />}
+      {message && <ResultMessage key={message.text} {...message} />}
       {isOwner && (
         <InviteForm
           isBusy={isBusy}
@@ -267,22 +268,6 @@ async function isAlreadyGone(request: Promise<unknown>): Promise<boolean> {
   }
 }
 
-/** ผลของสิ่งที่เพิ่งทำ รับ focus เพราะปุ่มที่กดอาจหายไปจากรายการแล้ว */
-function Message({ text, isError = false }: { text: string; isError?: boolean }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  useEffect(() => ref.current?.focus(), []);
-  return (
-    <p
-      ref={ref}
-      tabIndex={-1}
-      role={isError ? "alert" : "status"}
-      className={isError ? "error" : undefined}
-    >
-      {text}
-    </p>
-  );
-}
-
 type InviteFormProps = {
   isBusy: boolean;
   error: string | undefined;
@@ -368,6 +353,7 @@ function RemoveDialog({ member, isLeaving, orgName, invites, ...actions }: Remov
       busyLabel="กำลังเอาออก"
     >
       <p>จะเปิดดูงานขององค์กรนี้ไม่ได้ทันที และการ์ดที่คนนี้ถืออยู่จะไม่มีผู้รับผิดชอบ</p>
+      <p>ถ้าคนนี้เคยต่อ agent token นั้นยังใช้ได้ ให้ออก token ใหม่ในหน้าทีมของโปรเจกต์</p>
       {invites.length > 0 && (
         <>
           <p>คำเชิญที่ยังรออยู่ ถ้าใบไหนเป็นของคนเดียวกัน ให้ยกเลิกด้วย</p>

@@ -12,7 +12,7 @@
 | การ์ด (แผงข้าง เต็มจอบนมือถือ) | `/o/:org/p/:key/c/:no` | เจ้าของ, สมาชิก | UF-03, UF-04 | ✓ |
 | การ์ดที่ลบ | `/o/:org/p/:key/deleted` | เจ้าของ, สมาชิก | [board/002](../features/board/002-cards-and-subtasks/spec.md) | – |
 | Backlog | `/o/:org/p/:key/backlog` | เจ้าของ, สมาชิก | UF-01, UF-05 | ✓ |
-| ทีมและการตั้งค่า | `/o/:org/p/:key/team` | สมาชิกดูได้ เจ้าของแก้ได้ | – | ✓ |
+| ทีมและการตั้งค่า | `/o/:org/p/:key/team` | สมาชิกดูได้ เจ้าของแก้ได้ | [agent-mcp/001](../features/agent-mcp/001-agents-and-tokens/spec.md) | ✓ |
 | เข้าสู่ระบบ | `/sign-in` | ทุกคน | [accounts/001](../features/accounts/001-sign-in-and-org/spec.md) | – |
 | สร้างองค์กร | `/welcome` | คนที่ยังไม่มีองค์กร หรือกดสร้างเพิ่ม | [accounts/001](../features/accounts/001-sign-in-and-org/spec.md) | – |
 | สมาชิกขององค์กร | `/o/:org/members` | สมาชิกดูได้ เจ้าของเชิญและเอาออกได้ | accounts/002 | – |
@@ -56,7 +56,7 @@ Desktop
 
 ```
 BoardPage
-  AppShell (TopBar, ProjectSwitcher, MainNav)
+  AppShell (TopBar, ProjectBar, MainNav)
   SprintHeader (PaceBar)
   BoardFilters
   Column x4
@@ -123,9 +123,12 @@ BoardPage
 
 **เป้าหมาย:** ต่อ agent เชิญคน และตั้งกติกาของโปรเจกต์
 
+ตอนนี้มีเฉพาะส่วน agent และลิงก์ไปหน้าสมาชิกขององค์กร กติกาของโปรเจกต์จะเพิ่มในสเปกของตัวเอง
+
 - เพิ่ม agent แล้วแสดง token และคำสั่งต่อ **ครั้งเดียว** พร้อมปุ่มคัดลอก
+- แต่ละ agent บอกเวลาที่ออก วันหมดอายุ และเวลาที่ใช้ token ล่าสุด หมดอายุแล้วบอกให้ออกใหม่
 - สมาชิกเห็นรายชื่อ แต่ไม่เห็นปุ่มที่ใช้ไม่ได้
-- เอา agent หรือคนออก ต้องยืนยัน และบอกว่าการ์ดที่ถืออยู่จะกลับไปไม่มีผู้รับผิดชอบ
+- เอา agent หรือคนออก ต้องยืนยัน และบอกว่าการ์ดที่ถืออยู่จะกลับไปไม่มีผู้รับผิดชอบ ของ agent เริ่มบอกเมื่อรับงานได้ใน `agent-mcp/002`
 
 ## 7. ส่วนที่ต้นแบบยังไม่ตรงกับเอกสาร
 
