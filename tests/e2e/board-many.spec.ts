@@ -13,7 +13,7 @@ import {
   panel,
   removeMembers,
 } from "./board-steps.ts";
-import { expect, expectUsable, test, type User } from "./fixtures.ts";
+import { expect, expectUsable, routeOnce, test, type User } from "./fixtures.ts";
 
 type Seed = Parameters<typeof seedCards>[2];
 
@@ -116,7 +116,7 @@ test("ลากไปช่องที่ผิดกติกาหรือ�
   await expect(heading(page, "เสร็จ 0")).toBeVisible();
   await expectUsable(page);
 
-  await page.route("**/actions/move_cards", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/actions/move_cards", (route) => route.abort());
   const review = await column(page, "รอตรวจ").boundingBox();
   await liftTo(page, "หนึ่ง", { x: (review?.x ?? 0) + 50, y: drop.y });
   await page.mouse.up();

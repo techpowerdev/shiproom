@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
-import { expect, expectUsable, test, User } from "./fixtures.ts";
+import { expect, expectUsable, routeOnce, test, User } from "./fixtures.ts";
 
 const newEmail = () => `${randomUUID()}@example.com`;
 const emailField = (page: Page) => page.getByLabel("เชิญด้วยอีเมลบัญชี Google");
@@ -228,14 +228,10 @@ test("คำตอบของการเข้าร่วมหาย กด�
   const email = newEmail();
   const url = await invite(page, email);
   const guest = await newUser(browser);
-  await guest.page.route(
-    "**/api/v1/invites/accept",
-    async (route) => {
-      await route.fetch();
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  await routeOnce(guest.page, "**/api/v1/invites/accept", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
   await guest.chooseAtGoogle({ email });
   await guest.page.goto(url);
   await googleLink(guest.page).click();
@@ -268,7 +264,7 @@ test("เจ้าของเอาสมาชิกออก แล้วล�
   await expect(dialog).toBeHidden();
   await expect(remove).toBeFocused();
   await remove.click();
-  await page.route("**/members/*", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/members/*", (route) => route.abort());
   await dialog.getByRole("button", { name: "เอาออก" }).click();
   await expect(dialog.getByRole("alert")).toContainText("ลองใหม่");
   await dialog.getByRole("button", { name: "เอาออก" }).click();
@@ -361,7 +357,7 @@ test("เชิญสมาชิกอยู่แล้วหรือคร�
 
 test("อ่านรายการใหม่ไม่สำเร็จ ลิงก์ที่เพิ่งสร้างยังอยู่", async ({ page, user }) => {
   await openMembers(user);
-  await page.route("**/members", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/members", (route) => route.abort());
   await invite(page, "b@example.com");
   await expect(page.getByText("ข้อมูลด้านล่างอาจไม่ใช่ล่าสุด")).toBeVisible();
   await expectUsable(page);
@@ -517,14 +513,10 @@ test("วางลิงก์ใหม่ระหว่างรอเข้�
   const pasted = new Promise<void>((resolve) => {
     answer = resolve;
   });
-  await guest.page.route(
-    "**/api/v1/invites/accept",
-    async (route) => {
-      await pasted;
-      await route.continue();
-    },
-    { times: 1 },
-  );
+  await routeOnce(guest.page, "**/api/v1/invites/accept", async (route) => {
+    await pasted;
+    await route.continue();
+  });
   await joinButton(guest.page).click();
   await guest.page.evaluate(`location.hash = "${new URL(second).hash}"`);
   await expect(guest.page.getByRole("heading", { name: "เข้าร่วม ทีมหมา" })).toBeVisible();

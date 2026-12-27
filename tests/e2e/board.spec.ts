@@ -14,7 +14,7 @@ import {
   returnToTab,
   titleField,
 } from "./board-steps.ts";
-import { expect, expectUsable, test, User } from "./fixtures.ts";
+import { expect, expectUsable, routeOnce, test, User } from "./fixtures.ts";
 
 const CREATE_CARD = "**/actions/create_card";
 test("เจ้าของสร้างโปรเจกต์แรก แล้วสมาชิกเห็นแต่ไม่มีปุ่มสร้างและเปลี่ยนชื่อ (AC-1, AC-2)", async ({
@@ -341,14 +341,10 @@ test("สลับโปรเจกต์ขณะที่ตัวแรก�
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(
-    "**/projects/*",
-    async (route) => {
-      await held;
-      await route.continue();
-    },
-    { times: 1 },
-  );
+  await routeOnce(page, "**/projects/*", async (route) => {
+    await held;
+    await route.continue();
+  });
   await switchTo("CLINIC คลินิก");
   await expect(page.getByText("กำลังโหลด")).toBeVisible();
   await expect(page.getByText("งานร้านกาแฟ")).toBeHidden();
@@ -399,10 +395,8 @@ test("กลับมาที่แท็บแล้วเห็นการ�
 test("เน็ตหลุดกลางคำตอบของบอร์ด ยังเห็นการ์ดเดิมพร้อมคำเตือน (AC-17)", async ({ page, user }) => {
   await openNewBoard(user);
   await addCard(page, "ทำเมนู");
-  await page.route(
-    "**/projects/*",
-    (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"project":' }),
-    { times: 1 },
+  await routeOnce(page, "**/projects/*", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: '{"project":' }),
   );
   await returnToTab(page);
   await expect(page.getByRole("alert")).toContainText("ข้อมูลด้านล่างอาจไม่ใช่ล่าสุด");
