@@ -50,8 +50,6 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
     autoComplete: "off",
     spellCheck: false,
     onFocus: (event: { target: HTMLInputElement | HTMLTextAreaElement }) => event.target.select(),
-    // ข้อความที่เลือกไว้ให้ไม่ได้ถูกเลือกแล้ว
-    onBlur: () => setCopied((shown) => (shown?.isDone ? shown : undefined)),
   };
   return (
     <div className="copy-field">
@@ -70,7 +68,7 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
       </div>
       <p role="status">
         {copied?.isDone && "คัดลอกแล้ว"}
-        {copied?.isDone === false && "คัดลอกให้ไม่ได้ เลือกข้อความไว้ให้แล้ว คัดลอกเองได้เลย"}
+        {copied?.isDone === false && "คัดลอกให้ไม่ได้ แตะช่องนี้เพื่อเลือกข้อความ แล้วคัดลอกเอง"}
       </p>
     </div>
   );

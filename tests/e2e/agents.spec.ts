@@ -205,7 +205,7 @@ test("ทุกค่าที่ต้องเอาไปใช้มีป�
   expect(await page.evaluate("getSelection().toString()")).toBe(shown);
 });
 
-test("กดคัดลอกซ้ำ ข้อความอยู่ครบเวลา และข้อความที่คัดลอกไม่ได้ไม่ค้างหลายช่อง (AC-14)", async ({
+test("กดคัดลอกซ้ำ ข้อความอยู่ครบเวลา และคัดลอกไม่ได้แล้วแตะช่องเลือกข้อความได้ (AC-14)", async ({
   page,
   user,
 }) => {
@@ -234,8 +234,9 @@ test("กดคัดลอกซ้ำ ข้อความอยู่คร�
   await page.getByText("ใช้ agent อื่น").click();
   await button(page, "คัดลอกคำสั่ง").click();
   await button(page, "คัดลอก Token").click();
-  await expect(page.getByText("คัดลอกให้ไม่ได้")).toHaveCount(1);
   await expect(page.getByLabel("Token", { exact: true })).toBeFocused();
+  await command(page).click();
+  expect(await page.evaluate("getSelection().toString()")).toBe(await command(page).inputValue());
 });
 
 test("ชื่อผิด ซ้ำ หรือครบ 10 บอกเหตุผลและไม่ลบที่พิมพ์ (AC-2, AC-3)", async ({ page, user }) => {
