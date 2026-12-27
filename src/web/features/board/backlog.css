@@ -1,0 +1,68 @@
+.backlog-section {
+  margin-top: 16px;
+  padding: 0 12px 12px;
+  border-radius: 12px;
+  background: var(--color-brand-deep);
+}
+
+.backlog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: calc(var(--touch-size) + 16px);
+  padding: 8px 4px;
+}
+
+.backlog-head h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+}
+
+.backlog-head h2:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.backlog-head .menu {
+  margin-left: auto;
+}
+
+.backlog-head .menu-button {
+  border-color: var(--color-on-brand);
+  color: var(--color-on-brand);
+}
+
+.backlog-running {
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.backlog-section > p {
+  margin: 0;
+  padding: 0 4px 8px;
+}
+
+.backlog-section ul:not(.menu ul) {
+  display: grid;
+  gap: 8px;
+}
+
+.backlog-done {
+  width: 100%;
+  margin: 8px 0;
+}
+
+.card-status {
+  margin-left: 8px;
+  color: var(--color-text-muted);
+}
+
+.sprint-form label:not(:first-child) {
+  margin-top: 16px;
+}

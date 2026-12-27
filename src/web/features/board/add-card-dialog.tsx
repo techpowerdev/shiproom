@@ -9,7 +9,15 @@ import { isBlank } from "../../../domain/text.ts";
 import { describeError, isStillSignedInAs, type Project } from "../../api.ts";
 import { Dialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/text-field.tsx";
-import { type Card, createCard, readFailure, TYPE_NAMES } from "./api.ts";
+import {
+  type Card,
+  createCard,
+  readDenied,
+  readFailure,
+  type SprintRef,
+  TYPE_NAMES,
+} from "./api.ts";
+import { PlaceSelect } from "./place-select.tsx";
 
 const LIMIT_ERROR = `มีการ์ดที่ยังไม่เสร็จครบ ${MAX_OPEN_CARDS.toLocaleString("en")} ใบแล้ว ทำการ์ดเดิมให้เสร็จก่อน`;
 
@@ -20,7 +28,11 @@ type AddCardDialogProps = {
   orgId: string;
   userId: string;
   project: Project;
-  onAdded: (card: Card) => void;
+  /** สปรินต์ที่เลือกได้ ไม่ใส่คือเพิ่มเข้า Backlog เสมอ */
+  places?: SprintRef[];
+  /** สปรินต์ที่เลือกไว้ถูกลบไปแล้ว */
+  onPlaceGone?: () => void;
+  onAdded: (card: Card, place: SprintRef | null) => void;
   /** ปิดโดยไม่ได้เพิ่ม หรือไม่รู้ผล */
   onClose: (isUnsure: boolean) => void;
   /** เซิร์ฟเวอร์ไม่ให้เข้าถึงแล้ว */
@@ -28,11 +40,12 @@ type AddCardDialogProps = {
 };
 
 export function AddCardDialog(props: AddCardDialogProps) {
-  const { orgId, userId, project, onAdded, onClose, onDenied } = props;
+  const { orgId, userId, project, places, onPlaceGone, onAdded, onClose, onDenied } = props;
   // คีย์คงเดิมตลอดการเปิดกล่องครั้งนี้ กดซ้ำหลังเน็ตหลุดจึงไม่ได้การ์ดซ้ำ
   const createKey = useRef(crypto.randomUUID());
   const [title, setTitle] = useState("");
   const [type, setType] = useState<CreatableCardType>("build");
+  const [sprintId, setSprintId] = useState("");
   const [titleError, setTitleError] = useState<string>();
   const [error, setError] = useState<string>();
   const [addedBefore, setAddedBefore] = useState<Pick<Card, "number" | "title">>();
@@ -55,15 +68,23 @@ export function AddCardDialog(props: AddCardDialogProps) {
     setIsSaving(true);
     try {
       if (!(await isStillSignedInAs(userId))) return location.reload();
-      onAdded(await createCard(orgId, project.id, { title: validTitle, type }, createKey.current));
+      const place = places?.find(({ id }) => id === sprintId) ?? null;
+      const fields = { title: validTitle, type, sprint: place?.id ?? null };
+      onAdded(await createCard(orgId, project.id, fields, createKey.current), place);
     } catch (failure) {
       setIsSaving(false);
-      const { status, field, reason, card } = readFailure(failure);
+      const { field, reason, card } = readFailure(failure);
       if (reason === "card_not_found") {
         createKey.current = crypto.randomUUID();
         return setError("การ์ดที่เพิ่มครั้งก่อนถูกลบไปแล้ว กดเพิ่มอีกครั้งเพื่อสร้างใบใหม่");
       }
-      if (status === 401 || status === 404) return onDenied(status);
+      if (reason === "sprint_not_found") {
+        setSprintId("");
+        onPlaceGone?.();
+        return setError("สปรินต์ที่เลือกถูกลบไปแล้ว จึงเปลี่ยนเป็น Backlog เลือกใหม่ได้ก่อนกดเพิ่ม");
+      }
+      const denied = readDenied(failure);
+      if (denied) return onDenied(denied);
       if (field === "title") return rejectTitle();
       if (reason === "limit") return setError(LIMIT_ERROR);
       setIsUnsure(true);
@@ -103,6 +124,16 @@ export function AddCardDialog(props: AddCardDialogProps) {
             </label>
           ))}
         </fieldset>
+        {places && (
+          <PlaceSelect
+            id="card-place-new"
+            label="เพิ่มเข้า"
+            value={sprintId}
+            places={places}
+            isDisabled={isSaving}
+            onChange={setSprintId}
+          />
+        )}
         {error && (
           <p role="alert" className="error">
             {error}

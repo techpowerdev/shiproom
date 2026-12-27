@@ -9,10 +9,11 @@ import {
   cardCommands,
   describeCardFailure,
   type FullCard,
-  getBoard,
   getCard,
+  readDenied,
   readFailure,
   readStaleCard,
+  type SprintRef,
   STATUS_NAMES,
   TYPE_NAMES,
 } from "./api.ts";
@@ -20,6 +21,7 @@ import { type CardDraft, CardEditor } from "./card-editor.tsx";
 import { CardHistory } from "./card-history.tsx";
 import { LinkedText } from "./linked-text.tsx";
 import { MoveMenu, type MoveTarget, placeBefore } from "./move-menu.tsx";
+import { PlaceSelect, placeName } from "./place-select.tsx";
 import { SubtaskList } from "./subtask-list.tsx";
 
 type CardPanelProps = {
@@ -30,8 +32,12 @@ type CardPanelProps = {
   timeZone: string;
   /** ชื่อของสมาชิกแต่ละคนตาม id */
   labels: Map<string, string>;
-  /** เปลี่ยนเป็นชุดใหม่ทุกครั้งที่บอร์ดอ่านใหม่ */
+  /** สปรินต์ที่ย้ายไปได้ */
+  places: SprintRef[];
+  /** การ์ดส่วนที่ใบนี้อยู่ตามลำดับที่แสดง ต้องเป็นชุดใหม่ทุกครั้งที่หน้าอ่านใหม่ */
   cards: Card[];
+  /** อ่านส่วนที่การ์ดอยู่จากเซิร์ฟเวอร์ ใช้หาจุดแทรกตอนเลื่อนลำดับ */
+  readSection: (number: number) => Promise<Card[]>;
   /** เลขการ์ดจาก URL ซึ่งอาจไม่มีอยู่จริง */
   no: string;
   refreshBoard: () => void;
@@ -43,8 +49,8 @@ type CardPanelProps = {
 
 /** แผงของการ์ดหนึ่งใบ ใช้ key เป็นเลขการ์ด */
 export function CardPanel(props: CardPanelProps) {
-  const { orgId, userId, project, timeZone, labels, cards, no, refreshBoard } = props;
-  const { onClose, onDeleted, onDenied } = props;
+  const { orgId, userId, project, timeZone, labels, places, cards, no } = props;
+  const { readSection, refreshBoard, onClose, onDeleted, onDenied } = props;
   const [card, setCard] = useState<FullCard>();
   const [isGone, setIsGone] = useState(false);
   const [error, setError] = useState<string>();
@@ -54,6 +60,7 @@ export function CardPanel(props: CardPanelProps) {
   const [isEditDirty, setIsEditDirty] = useState(false);
   const [hasNewSubtasks, setHasNewSubtasks] = useState(false);
   const isDirty = isEditDirty || hasNewSubtasks;
+  const [newPlace, setNewPlace] = useState<string>();
   const [newAssignee, setNewAssignee] = useState<string>();
   const [isAskingToDiscard, setIsAskingToDiscard] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -125,13 +132,13 @@ export function CardPanel(props: CardPanelProps) {
 
   /** บอกเหตุผลที่คำสั่งไม่สำเร็จ แล้วอ่านของจริงมาแสดง */
   const explain = (failure: unknown) => {
-    const { status, reason } = readFailure(failure);
-    if (status === 401) return onDenied(status);
+    const denied = readDenied(failure);
+    if (denied) return onDenied(denied);
+    const { reason } = readFailure(failure);
     if (reason === "card_not_found") {
       setIsGone(true);
       return refreshBoard();
     }
-    if (status === 404 && reason !== "subtask_not_found") return onDenied(status);
     setError(describeCardFailure(failure));
     refreshBoard();
   };
@@ -249,16 +256,28 @@ export function CardPanel(props: CardPanelProps) {
     let isMoved = false;
     void run(
       async (commands) => {
-        const board = await getBoard(orgId, project.id, 1);
-        const placed = board.cards.find((candidate) => candidate.number === number);
+        const section = await readSection(number);
+        const placed = section.find((candidate) => candidate.number === number);
         if (!placed) return getCard(orgId, project.id, no);
-        const before = placeBefore(target.step, placed, board.cards);
+        const before = placeBefore(target.step, placed, section);
         if (before === undefined) return merge([placed]);
         isMoved = true;
         return merge(await commands.move([number], placed.status, before));
       },
       () => (isMoved ? "เปลี่ยนลำดับแล้ว" : "การ์ดอยู่ตำแหน่งนั้นแล้ว หรือเพิ่งถูกย้ายไปช่องอื่น"),
     );
+  };
+  const schedule = async (sprintId: string) => {
+    const place = places.find(({ id }) => id === sprintId) ?? null;
+    setNewPlace(sprintId);
+    await run(
+      async (commands) => ({
+        ...merge(await commands.schedule([number], place?.id ?? null)),
+        sprint: place,
+      }),
+      `ย้ายไป ${placeName(place)} แล้ว`,
+    );
+    setNewPlace((shown) => (shown === sprintId ? undefined : shown));
   };
   const assign = async (user: string) => {
     setNewAssignee(user);
@@ -334,6 +353,14 @@ export function CardPanel(props: CardPanelProps) {
               </p>
               <MoveMenu card={card} cards={cards} onMove={move} />
             </div>
+            <PlaceSelect
+              id="card-place"
+              label="อยู่ใน"
+              value={newPlace ?? card.sprint?.id ?? ""}
+              places={places}
+              current={card.sprint}
+              onChange={(sprintId) => void schedule(sprintId)}
+            />
             <label htmlFor="card-assignee">ผู้รับผิดชอบ</label>
             <select
               id="card-assignee"

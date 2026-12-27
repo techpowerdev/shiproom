@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  addDays,
   checkSprintDelete,
   checkSprintEdit,
   checkSprintStart,
@@ -44,6 +45,12 @@ test("วันที่ต้องมีจริงและอยู่ร�
   ]) {
     expect(parseSprintDate(raw), String(raw)).toBeNull();
   }
+});
+
+test("บวกวันข้ามเดือน ข้ามปี และปีอธิกสุรทิน", () => {
+  expect(addDays("2026-12-20", 13)).toBe("2027-01-02");
+  expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+  expect(addDays("2026-03-01", 0)).toBe("2026-03-01");
 });
 
 test("ความยาว 1–90 วัน นับทั้งวันเริ่มและวันจบ (AC-3)", () => {

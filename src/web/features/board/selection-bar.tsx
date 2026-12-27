@@ -1,21 +1,25 @@
 import type { Ref } from "react";
 import { CARD_STATUSES, type CardStatus, MAX_CARDS_PER_COMMAND } from "../../../domain/cards.ts";
 import { Menu } from "../../components/menu.tsx";
-import { STATUS_NAMES } from "./api.ts";
+import { type SprintRef, STATUS_NAMES } from "./api.ts";
 
 type SelectionBarProps = {
   ref: Ref<HTMLElement>;
   count: number;
   labels: Map<string, string>;
+  /** สปรินต์ที่ย้ายไปได้ */
+  places: SprintRef[];
   isBusy: boolean;
   onMove: (status: CardStatus) => void;
   onAssign: (user: string | null) => void;
+  /** null คือ Backlog */
+  onSchedule: (place: SprintRef | null) => void;
   onCancel: () => void;
 };
 
 /** แถบคำสั่งของโหมดเลือกหลายใบ อยู่ล่างจอเสมอ */
 export function SelectionBar(props: SelectionBarProps) {
-  const { ref, count, labels, isBusy, onMove, onAssign, onCancel } = props;
+  const { ref, count, labels, places, isBusy, onMove, onAssign, onSchedule, onCancel } = props;
   const isTooMany = count > MAX_CARDS_PER_COMMAND;
   const canAct = count > 0 && !isTooMany && !isBusy;
   return (
@@ -54,6 +58,22 @@ export function SelectionBar(props: SelectionBarProps) {
                   </button>
                 </li>
               ))}
+            </ul>
+          </Menu>
+          <Menu name="ย้ายไปที่ การ์ดที่เลือก" label="ย้ายไปที่" className="move-menu" hasActions>
+            <ul>
+              {places.map((place) => (
+                <li key={place.id}>
+                  <button type="button" onClick={() => onSchedule(place)}>
+                    <bdi>{place.name}</bdi>
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={() => onSchedule(null)}>
+                  Backlog
+                </button>
+              </li>
             </ul>
           </Menu>
         </>

@@ -8,6 +8,7 @@ export type SprintStatus = "planned" | "running" | "done";
 
 export const MAX_PLANNED_SPRINTS = 20;
 export const MAX_SPRINT_DAYS = 90;
+export const DEFAULT_SPRINT_DAYS = 14;
 
 const MAX_NAME_LENGTH = 80;
 const MAX_GOAL_LENGTH = 200;
@@ -35,6 +36,10 @@ export function parseSprintDate(raw: unknown): string | null {
 /** จำนวนวันนับทั้งวันเริ่มและวันจบ */
 export const countDays = (startsOn: string, endsOn: string) =>
   toDayNumber(endsOn) - toDayNumber(startsOn) + 1;
+
+/** วันที่หลังจากวันนี้ไปตามจำนวนวัน */
+export const addDays = (date: string, days: number): string =>
+  new Date((toDayNumber(date) + days) * DAY_MS).toISOString().slice(0, 10);
 
 export function isSprintPeriod(startsOn: string, endsOn: string): boolean {
   const days = countDays(startsOn, endsOn);

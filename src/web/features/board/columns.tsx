@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { CARD_STATUSES } from "../../../domain/cards.ts";
-import { Link } from "../../router.tsx";
-import { type Board, type Card, STATUS_NAMES, TYPE_NAMES } from "./api.ts";
+import { type Board, type Card, STATUS_NAMES } from "./api.ts";
 import { useCardDrag } from "./card-drag.ts";
+import { CardFace } from "./card-face.tsx";
 import type { DropTarget } from "./card-order.ts";
 
 type ColumnsProps = {
@@ -92,35 +92,15 @@ export function Columns(props: ColumnsProps) {
                         .filter(Boolean)
                         .join(" ")}
                     >
-                      <span className="code">
-                        {projectKey}-{card.number}
-                      </span>{" "}
-                      <span className={`board-type board-type-${card.type}`}>
-                        {TYPE_NAMES[card.type]}
-                      </span>
-                      {selected ? (
-                        <label className="board-pick">
-                          <input
-                            type="checkbox"
-                            checked={selected.has(card.number)}
-                            disabled={!onToggle}
-                            onChange={() => onToggle?.(card.number)}
-                          />
-                          <bdi>{card.title}</bdi>
-                        </label>
-                      ) : (
-                        <p>
-                          <Link
-                            id={`card-${card.number}`}
-                            href={cardHref(card.number)}
-                            onClick={onOpen}
-                            draggable={false}
-                          >
-                            <bdi>{card.title}</bdi>
-                          </Link>
-                        </p>
-                      )}
-                      <CardMeta card={card} labels={labels} />
+                      <CardFace
+                        projectKey={projectKey}
+                        card={card}
+                        labels={labels}
+                        isSelected={selected?.has(card.number)}
+                        onToggle={onToggle}
+                        href={cardHref(card.number)}
+                        onOpen={onOpen}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -153,28 +133,9 @@ export function Columns(props: ColumnsProps) {
   );
 }
 
-function CardMeta({ card, labels }: { card: Card; labels: Map<string, string> }) {
-  const { assignee_id, subtasks } = card;
-  if (!assignee_id && subtasks.total === 0) return null;
-  return (
-    <p className="board-card-meta">
-      {assignee_id && (
-        <span>
-          ผู้รับผิดชอบ <bdi>{labels.get(assignee_id) ?? "สมาชิก"}</bdi>
-        </span>
-      )}
-      {subtasks.total > 0 && (
-        <span>
-          งานย่อย {subtasks.done}/{subtasks.total}
-        </span>
-      )}
-    </p>
-  );
-}
-
 type MoreDoneProps = { text: string; showMore: () => Promise<void> };
 
-function MoreDone({ text, showMore }: MoreDoneProps) {
+export function MoreDone({ text, showMore }: MoreDoneProps) {
   const [isLoading, setIsLoading] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const lastShown = useRef<HTMLElement>(undefined);
