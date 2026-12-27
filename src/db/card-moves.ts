@@ -1,3 +1,4 @@
+import type { MoveCause } from "../domain/card-events.ts";
 import { checkMove, isReturned } from "../domain/card-rules.ts";
 import type { CardStatus } from "../domain/cards.ts";
 import {
@@ -56,8 +57,6 @@ export async function moveCards(
   }
   return readCards(context, projectId, numbers);
 }
-
-type MoveCause = "user" | "subtask_ticked" | "subtask_unticked" | "subtasks_added";
 
 /** ย้ายการ์ดที่ระบบเป็นผู้ย้ายไปท้ายช่องใหม่ */
 export async function moveByRule(

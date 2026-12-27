@@ -91,7 +91,7 @@ test("BR-08 บันทึกประวัติไม่ได้แล้�
   expect((await addCard(pool, user, orgId, id)).number).toBe(1);
 });
 
-test("BR-08 บัญชีของแอปแก้ ลบ อ่าน หรือกำหนดเวลาในประวัติไม่ได้ (AC-10)", async () => {
+test("BR-08 บัญชีของแอปแก้ ลบ กำหนดเวลา หรืออ่านรหัสผู้ทำในประวัติไม่ได้ (AC-10, board/003 AC-9)", async () => {
   const { id } = await newProject(pool, user, orgId, "AAA");
   await addCard(pool, user, orgId, id);
   for (const sql of [
@@ -99,6 +99,7 @@ test("BR-08 บัญชีของแอปแก้ ลบ อ่าน ห�
     "DELETE FROM events",
     "TRUNCATE events",
     "SELECT * FROM events",
+    "SELECT actor_id FROM events",
     "INSERT INTO events (at) VALUES (now())",
     "DELETE FROM cards",
     "UPDATE cards SET number = 9",
@@ -182,4 +183,33 @@ test("board/002 งานย่อยชี้ข้ามองค์กรไ�
     await expect(insert(orgId)).rejects.toThrow("foreign key");
     await expect(insert(otherOrg)).rejects.toThrow("row-level security");
   }
+});
+
+test("บัญชีของแอปอ่านประวัติได้เฉพาะคอลัมน์ที่ตั้งใจและองค์กรที่ตั้งไว้ (board/003 AC-9)", async () => {
+  const { id } = await newProject(pool, user, orgId, "AAA");
+  await addCard(pool, user, orgId, id);
+  const other = await newOrgId(pool, user);
+  const otherProject = await newProject(pool, user, other, "BBB");
+  await addCard(pool, user, other, otherProject.id);
+
+  const { rows } = await owner.query(
+    `SELECT column_name FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'events'
+       AND has_column_privilege('shiproom_app', 'public.events', column_name, 'SELECT')
+     ORDER BY 1`,
+  );
+  expect(rows.map(({ column_name }) => column_name)).toEqual([
+    "action",
+    "actor_kind",
+    "actor_name",
+    "at",
+    "card_id",
+    "detail",
+    "id",
+    "org_id",
+    "project_id",
+  ]);
+  const seen = await inOrg(({ client }) => client.query("SELECT DISTINCT org_id FROM events"));
+  expect(seen.rows).toEqual([{ org_id: orgId }]);
+  expect((await pool.query("SELECT id FROM events")).rows).toEqual([]);
 });

@@ -2,6 +2,7 @@ import { type Context, Hono } from "hono";
 import type pg from "pg";
 import { assignCards, NotAMemberError } from "../db/card-assignment.ts";
 import { deleteCard, restoreCard, updateCard } from "../db/card-edits.ts";
+import { listCardEvents } from "../db/card-history.ts";
 import { BeforeNotFoundError, moveCards } from "../db/card-moves.ts";
 import {
   CardNotFoundError,
@@ -28,12 +29,13 @@ import {
   parseSubtaskTitles,
 } from "../domain/cards.ts";
 import { readFields } from "./body.ts";
-import { parseCursor, writeCursor } from "./cursor.ts";
+import { parseCursor, parseHistoryCursor, writeCursor, writeHistoryCursor } from "./cursor.ts";
 import { ApiError } from "./errors.ts";
 import { readIdempotencyKey } from "./idempotency.ts";
 import type { AppEnv } from "./types.ts";
 
 export const CARDS_PER_PAGE = 50;
+export const EVENTS_PER_PAGE = 20;
 
 const MAX_CARD_NUMBER = 2_147_483_647;
 const ACTIONS = "/:org/projects/:project/actions";
@@ -72,12 +74,23 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
 
   routes.get("/:org/projects/:project/cards/:no", async (c) => {
     const card = await inProject(c, (context, { id }) => {
-      const no = c.req.param("no");
-      const number = /^[1-9]\d{0,9}$/.test(no) ? parseCardNumber(Number(no)) : null;
-      if (!number) throw new CardNotFoundError([]);
-      return readFullCard(context, id, number);
+      return readFullCard(context, id, requireNumberInPath(c.req.param("no")));
     });
     return c.json({ card });
+  });
+
+  routes.get("/:org/projects/:project/cards/:no/events", async (c) => {
+    const page = await inProject(c, (context, { id }) => {
+      const number = requireNumberInPath(c.req.param("no"));
+      const readAfter = () => {
+        const { cursor } = c.req.query();
+        const after = cursor === undefined ? null : parseHistoryCursor(cursor);
+        if (cursor !== undefined && !after) throw invalid("cursor", "cursor ใช้ไม่ได้");
+        return after;
+      };
+      return listCardEvents(context, id, number, { readAfter, limit: EVENTS_PER_PAGE });
+    });
+    return c.json({ events: page.events, next_cursor: writeHistoryCursor(page.next) });
   });
 
   routes.post(`${ACTIONS}/create_card`, async (c) => {
@@ -272,6 +285,13 @@ const isPositiveInteger = (raw: unknown): raw is number =>
 
 const parseCardNumber = (raw: unknown): number | null =>
   isPositiveInteger(raw) && raw <= MAX_CARD_NUMBER ? raw : null;
+
+/** เลขใน URL ที่ใช้ไม่ได้ ตอบเหมือนการ์ดที่ไม่มี */
+function requireNumberInPath(raw: string): number {
+  const number = /^[1-9]\d{0,9}$/.test(raw) ? parseCardNumber(Number(raw)) : null;
+  if (!number) throw new CardNotFoundError([]);
+  return number;
+}
 
 function requireCardNumber(raw: unknown): number {
   const number = parseCardNumber(raw);

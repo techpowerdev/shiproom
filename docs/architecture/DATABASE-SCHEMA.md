@@ -47,7 +47,7 @@ erDiagram
 | `subtasks` | งานย่อย | `title`, `position`, `done_by`, `done_at`, `approved_at` (ยังไม่สร้าง) | ติ๊กแล้วหรือไม่ดูจาก `done_at` แอปแก้ได้เฉพาะ `done_by` และ `done_at` |
 | `subtask_requests` | คีย์ของคำสั่งเพิ่มงานย่อย | `card_id`, `key`, `hash` | คีย์ไม่ซ้ำต่อการ์ด แอปแก้หรือลบไม่ได้ |
 | `questions` | คำถามและคำตอบ | `text`, `answer`, `answered_by` | – |
-| `events` | ประวัติ | `actor_kind`, `actor_id`, `actor_name`, `action`, `detail`, `at` | แอปเพิ่มได้อย่างเดียว แก้หรือลบไม่ได้ (BR-08) |
+| `events` | ประวัติ | `actor_kind`, `actor_id`, `actor_name`, `action`, `detail`, `at` | แอปเพิ่มและอ่านได้ แต่แก้หรือลบไม่ได้ (BR-08) และอ่าน `actor_id` ไม่ได้ `detail` ยังมี `user_id` ของผู้รับผิดชอบ จึงต้องส่งออกผ่าน `readCardChange` เท่านั้น |
 
 `sessions`, `invites` และ `agent_tokens` เพิ่มจากแผนฉบับแรกที่มี 12 ตาราง เพราะการล็อกอิน ลิงก์เชิญ และการต่อ agent ต้องใช้
 

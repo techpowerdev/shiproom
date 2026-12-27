@@ -1,3 +1,4 @@
+import type { RecordedChange } from "../domain/card-events.ts";
 import { actorNameInHistory } from "../domain/cards.ts";
 import type { ActorContext } from "./events.ts";
 import { AccessDeniedError, deleteMembership } from "./invites.ts";
@@ -24,6 +25,10 @@ export async function removeMember(
   if (!rows[0]) throw new AccessDeniedError("not_found");
   if (rows[0].role === "owner") throw new MemberIsOwnerError();
 
+  const change: RecordedChange = {
+    action: "card_unassigned",
+    detail: { user_id: targetId, cause: "member_removed" },
+  };
   await lockAllProjects(context);
   // รวมการ์ดที่ลบแล้ว เพราะกู้คืนได้ และทำในคำสั่งเดียวเพราะอาจมีหลายพันใบ
   await client.query(
@@ -33,14 +38,8 @@ export async function removeMember(
      )
      INSERT INTO public.events
        (org_id, project_id, card_id, actor_kind, actor_id, actor_name, action, detail)
-     SELECT $1, project_id, id, 'user', $3, $4, 'card_unassigned', $5 FROM unassigned`,
-    [
-      orgId,
-      targetId,
-      userId,
-      actorNameInHistory(actorName),
-      { user_id: targetId, cause: "member_removed" },
-    ],
+     SELECT $1, project_id, id, 'user', $3, $4, $5, $6 FROM unassigned`,
+    [orgId, targetId, userId, actorNameInHistory(actorName), change.action, change.detail],
   );
 
   // ฐานข้อมูลตรวจ session และบทบาทซ้ำหลังได้ล็อก ผลอื่นต้องย้อนการแก้การ์ดด้วยเสมอ

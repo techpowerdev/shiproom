@@ -254,6 +254,7 @@ function BoardView(props: BoardViewProps) {
           orgId={org.id}
           userId={userId}
           project={project}
+          timeZone={org.time_zone}
           labels={labels}
           cards={cards}
           no={openCard}

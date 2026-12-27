@@ -75,9 +75,11 @@ export function CardEditor({ initial, isGone, onDirtyChange, onSave, onClose }: 
         label="ชื่อการ์ด"
         value={title}
         error={titleError}
+        hintId={titleError ? undefined : "edit-title-hint"}
         readOnly={isLocked}
         onChange={(event) => setTitle(event.target.value)}
       />
+      <p id="edit-title-hint">ชื่อเดิมจะยังอยู่ในประวัติ</p>
       <label htmlFor="edit-detail">รายละเอียด</label>
       <textarea
         ref={detailInput}
