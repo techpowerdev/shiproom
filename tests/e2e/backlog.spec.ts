@@ -409,6 +409,20 @@ test("พิมพ์วันเริ่มทีละตัว วันจ�
   await expect(page.getByLabel("วันเริ่ม")).toHaveValue("2030-01-05");
   await expect(page.getByLabel("วันจบ")).toHaveValue("2030-01-18");
   await expect(dialog(page)).toContainText("รวม 14 วัน");
+
+  await fillSprint(page, { end: "2031-03-20" });
+  await fillSprint(page, { start: "2031-03-01" });
+  await expect(page.getByLabel("วันจบ")).toHaveValue("2031-03-20");
+});
+
+test("กรองอยู่แล้วเปิดใบที่เสร็จไม่สำเร็จ ยังบอกว่ายังไม่ได้ค้น (AC-20)", async ({ page, user }) => {
+  await openBacklog(user, [{ title: "หนึ่ง" }, { title: "จบ", status: "done" }]);
+  await page.getByLabel("ค้นหาการ์ด").fill("หนึ่ง");
+  await routeOnce(page, "**/backlog", (route) => route.abort());
+  await button(page, "เสร็จแล้ว 1 ใบ").click();
+  await expect(page.getByText("ข้อมูลด้านล่างอาจไม่ใช่ล่าสุด")).toBeVisible();
+  await expect(button(page, "เสร็จแล้ว 1 ใบ")).toHaveAttribute("aria-expanded", "true");
+  await expect(section(page, "Backlog")).toContainText("ยังไม่ได้ค้นใบที่เสร็จ 1 ใบ");
 });
 
 test("ชื่อยาวสุดและไม่มีช่องว่างไม่ล้นจอ (AC-22)", async ({ page, user }) => {

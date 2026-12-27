@@ -69,7 +69,9 @@ export function AddCardDialog(props: AddCardDialogProps) {
     try {
       if (!(await isStillSignedInAs(userId))) return location.reload();
       const fields = { title: validTitle, type, sprint: place?.id ?? null };
-      onAdded(await createCard(orgId, project.id, fields, createKey.current), place);
+      const card = await createCard(orgId, project.id, fields, createKey.current);
+      // คนอื่นอาจเพิ่งเปลี่ยนชื่อสปรินต์
+      onAdded(card, places?.find(({ id }) => id === place?.id) ?? place);
     } catch (failure) {
       setIsSaving(false);
       const { field, reason, card } = readFailure(failure);

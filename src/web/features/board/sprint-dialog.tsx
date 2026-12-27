@@ -130,7 +130,9 @@ export function SprintDialog(props: SprintDialogProps) {
   };
   const changeStart = (starts_on: string) => {
     // ตอนสร้าง เลื่อนวันจบตามโดยคงจำนวนวันไว้ จึงไม่ต้องแก้สองช่อง ระหว่างพิมพ์ปีวันที่ยังใช้ไม่ได้ จึงรอก่อน
-    const canShift = !initial && parseSprintDate(starts_on);
+    // ใส่วันจบไว้ก่อนแล้วจึงใส่วันเริ่ม วันจบที่ตั้งใจต้องไม่ถูกทับ
+    const isEndChosen = !isKnownPeriod(fields) && isKnownPeriod({ ...fields, starts_on });
+    const canShift = !initial && !isEndChosen && parseSprintDate(starts_on);
     const ends_on = canShift ? addDays(starts_on, days.current - 1) : fields.ends_on;
     setFields({ ...fields, starts_on, ends_on });
   };
