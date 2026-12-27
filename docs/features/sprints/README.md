@@ -18,7 +18,7 @@
 
 | เลข | ความสามารถ | สถานะ | เอกสาร |
 |---|---|---|---|
-| 001 | วางและเริ่มสปรินต์ | Draft | [spec](001-plan-and-start/spec.md), [design](001-plan-and-start/design.md), [tasks](001-plan-and-start/tasks.md) |
+| 001 | วางและเริ่มสปรินต์ | Approved | [spec](001-plan-and-start/spec.md), [design](001-plan-and-start/design.md), [tasks](001-plan-and-start/tasks.md) |
 | 002 | จบสปรินต์ | ยังไม่เขียน | – |
 | 003 | ลิสต์สำหรับพักงาน | ยังไม่เขียน | – |
 
