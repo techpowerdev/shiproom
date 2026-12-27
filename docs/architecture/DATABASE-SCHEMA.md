@@ -136,6 +136,9 @@ CREATE INDEX cards_open_by_sprint
 CREATE INDEX cards_done_by_sprint
   ON cards (org_id, project_id, sprint_id, done_at, number)
   WHERE done_at IS NOT NULL;
+-- ให้ตัววางแผนรู้ว่าโปรเจกต์หนึ่งอยู่ในองค์กรเดียว ไม่อย่างนั้นการหาการ์ดด้วยคีย์เต็มอาจไล่ทั้งโปรเจกต์
+CREATE STATISTICS cards_project_org (dependencies)
+  ON org_id, project_id FROM cards;
 ```
 
 ทำไม key มี `org_id` และ `project_id` ทุกชั้น: การตรวจ foreign key ของ Postgres ไม่ผ่าน RLS ถ้าอ้างด้วย `id` อย่างเดียว การ์ดอาจชี้ไปสปรินต์ขององค์กรอื่นได้

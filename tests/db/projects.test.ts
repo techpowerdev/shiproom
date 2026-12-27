@@ -222,7 +222,7 @@ test("บัญชีของแอปอ่านประวัติได�
 test("qa/001 หาการ์ดด้วยคีย์เต็มไม่ไล่ทั้งโปรเจกต์ แม้มีหลายองค์กร", async () => {
   const client = await owner.connect();
   try {
-    // ANALYZE เห็นแถวของ transaction นี้ และทุกอย่างหายตอน ROLLBACK
+    // ANALYZE เห็นแถวของ transaction นี้ แถวและสถิติของคอลัมน์หายตอน ROLLBACK
     await client.query("BEGIN");
     await client.query(
       `CREATE TEMP TABLE many ON COMMIT DROP AS
