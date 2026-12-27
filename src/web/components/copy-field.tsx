@@ -16,7 +16,7 @@ type CopyFieldProps = {
 /** ค่าที่ผู้ใช้ต้องเอาไปใช้ที่อื่น กดปุ่มแล้วคัดลอกให้เลย ถ้าเบราว์เซอร์ไม่ยอมจะเลือกข้อความไว้ให้ */
 export function CopyField({ label, value, action, rows, isFirst = false }: CopyFieldProps) {
   const id = useId();
-  const [copied, setCopied] = useState<"done" | "failed">();
+  const [copied, setCopied] = useState<{ isDone: boolean }>();
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -26,7 +26,7 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
 
   // ถ้าค้างไว้ จะไม่รู้ว่าที่คัดลอกล่าสุดคือช่องไหน
   useEffect(() => {
-    if (copied !== "done") return;
+    if (!copied?.isDone) return;
     const timer = setTimeout(() => setCopied(undefined), DONE_MS);
     return () => clearTimeout(timer);
   }, [copied]);
@@ -34,11 +34,11 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied("done");
+      setCopied({ isDone: true });
     } catch {
       field.current?.focus();
       field.current?.select();
-      setCopied("failed");
+      setCopied({ isDone: false });
     }
   };
 
@@ -50,6 +50,8 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
     autoComplete: "off",
     spellCheck: false,
     onFocus: (event: { target: HTMLInputElement | HTMLTextAreaElement }) => event.target.select(),
+    // ข้อความที่เลือกไว้ให้ไม่ได้ถูกเลือกแล้ว
+    onBlur: () => setCopied((shown) => (shown?.isDone ? shown : undefined)),
   };
   return (
     <div className="copy-field">
@@ -67,8 +69,8 @@ export function CopyField({ label, value, action, rows, isFirst = false }: CopyF
         </button>
       </div>
       <p role="status">
-        {copied === "done" && "คัดลอกแล้ว"}
-        {copied === "failed" && "คัดลอกให้ไม่ได้ เลือกข้อความไว้ให้แล้ว คัดลอกเองได้เลย"}
+        {copied?.isDone && "คัดลอกแล้ว"}
+        {copied?.isDone === false && "คัดลอกให้ไม่ได้ เลือกข้อความไว้ให้แล้ว คัดลอกเองได้เลย"}
       </p>
     </div>
   );

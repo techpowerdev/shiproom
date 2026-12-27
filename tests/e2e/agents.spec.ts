@@ -205,6 +205,39 @@ test("ทุกค่าที่ต้องเอาไปใช้มีป�
   expect(await page.evaluate("getSelection().toString()")).toBe(shown);
 });
 
+test("กดคัดลอกซ้ำ ข้อความอยู่ครบเวลา และข้อความที่คัดลอกไม่ได้ไม่ค้างหลายช่อง (AC-14)", async ({
+  page,
+  user,
+}) => {
+  await openTeam(user);
+  await page.evaluate(
+    `Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} }, configurable: true })`,
+  );
+  await nameField(page).fill("Claude");
+  await button(page, "เพิ่ม").click();
+  await expect(command(page)).toBeVisible();
+  const done = page.getByText("คัดลอกแล้ว");
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await button(page, "คัดลอกคำสั่ง").click();
+  await expect(done).toBeVisible();
+  await page.clock.runFor(2900);
+  await button(page, "คัดลอกคำสั่ง").click();
+  await page.clock.runFor(2900);
+  await expect(done).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(done).toBeHidden();
+
+  await page.evaluate(
+    `Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true })`,
+  );
+  await page.getByText("ใช้ agent อื่น").click();
+  await button(page, "คัดลอกคำสั่ง").click();
+  await button(page, "คัดลอก Token").click();
+  await expect(page.getByText("คัดลอกให้ไม่ได้")).toHaveCount(1);
+  await expect(page.getByLabel("Token", { exact: true })).toBeFocused();
+});
+
 test("ชื่อผิด ซ้ำ หรือครบ 10 บอกเหตุผลและไม่ลบที่พิมพ์ (AC-2, AC-3)", async ({ page, user }) => {
   await openTeam(user);
   const expectProblem = async (name: string, problem: string) => {
