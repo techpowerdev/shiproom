@@ -70,14 +70,13 @@ export async function expectUsable(page: Page): Promise<void> {
 
 /**
  * ดักคำขอแรกที่ตรงกับ url แล้วปล่อยคำขอต่อไปตามปกติ
- * ไม่ใช้ `times: 1` เพราะ Playwright จะปิดการดักทันทีหลังคำขอแรก ชนกับคำขอถัดไปของหน้าเว็บแล้วค้างเป็นบางครั้ง
+ * ห้ามใช้ `times: 1` เพราะ Playwright 1.63 ปิดการดักทันทีหลังคำขอแรก แล้วเทสต์ตกเป็นบางครั้งบน CI (PR 28)
  */
 export async function routeOnce(
   page: Page,
   url: string,
   handler: (route: Route) => Promise<void>,
 ): Promise<void> {
-  if (process.env.E2E_TIMES) return void (await page.route(url, handler, { times: 1 }));
   let isUsed = false;
   await page.route(url, (route) => {
     if (isUsed) return route.fallback();
