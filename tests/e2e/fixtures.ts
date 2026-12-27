@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, type Route } from "@playwright/test";
 import { TEST_IP_HEADER } from "../support/browser.ts";
 import { FAKE_CHOICE_COOKIE } from "../support/fake-google.ts";
 
@@ -66,4 +66,21 @@ export async function expectUsable(page: Page): Promise<void> {
   expect(overflow).toBe(0);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
+}
+
+/**
+ * ดักคำขอแรกที่ตรงกับ url แล้วปล่อยคำขอต่อไปตามปกติ
+ * ไม่ใช้ `times: 1` เพราะ Playwright จะปิดการดักทันทีหลังคำขอแรก ชนกับคำขอถัดไปของหน้าเว็บแล้วค้างเป็นบางครั้ง
+ */
+export async function routeOnce(
+  page: Page,
+  url: string,
+  handler: (route: Route) => Promise<void>,
+): Promise<void> {
+  let isUsed = false;
+  await page.route(url, (route) => {
+    if (isUsed) return route.fallback();
+    isUsed = true;
+    return handler(route);
+  });
 }

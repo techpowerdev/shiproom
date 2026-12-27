@@ -16,7 +16,7 @@ import {
   removeMembers,
   returnToTab,
 } from "./board-steps.ts";
-import { expect, expectUsable, test, type User } from "./fixtures.ts";
+import { expect, expectUsable, routeOnce, test, type User } from "./fixtures.ts";
 
 const subtask = (page: Page, title: string) =>
   panel(page).getByRole("checkbox", { name: title, exact: true });
@@ -328,14 +328,12 @@ test("เมนูย้ายไป จัดลำดับได้ ผิด
 
 test("เน็ตหลุดหรือระบบไม่ว่าง การ์ดอยู่ที่เดิมพร้อมเหตุผล (AC-9)", async ({ page, user }) => {
   await openNewCard(user);
-  await page.route("**/actions/move_cards", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/actions/move_cards", (route) => route.abort());
   await moveTo(page, "กำลังทำ");
   await expect(panel(page).getByRole("alert")).toContainText("ลองใหม่");
   await expect(panel(page).getByText("สถานะ รอทำ")).toBeVisible();
-  await page.route(
-    "**/actions/move_cards",
-    (route) => route.fulfill({ status: 503, json: { error: { code: "BUSY", message: "ไม่ว่าง" } } }),
-    { times: 1 },
+  await routeOnce(page, "**/actions/move_cards", (route) =>
+    route.fulfill({ status: 503, json: { error: { code: "BUSY", message: "ไม่ว่าง" } } }),
   );
   await moveTo(page, "กำลังทำ");
   await expect(panel(page).getByRole("alert")).toContainText("ยังไม่มีอะไรเปลี่ยน");
@@ -684,7 +682,7 @@ for (const name of ["ลบการ์ด", "ย้าย", "กู้คืน
 
 test("อ่านการ์ดไม่สำเร็จ บอกเหตุผล แล้วหายเมื่ออ่านได้", async ({ page, user }) => {
   await openNewCard(user);
-  await page.route("**/cards/1", (route) => route.abort(), { times: 1 });
+  await routeOnce(page, "**/cards/1", (route) => route.abort());
   await returnToTab(page);
   await expect(panel(page).getByRole("alert")).toContainText("ลองใหม่");
   await returnToTab(page);
