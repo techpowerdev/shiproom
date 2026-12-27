@@ -73,7 +73,7 @@ Migration ใหม่ เลขถัดจากไฟล์ล่าสุด
 
 | `action` | อยู่ที่ใบไหน | `detail` |
 |---|---|---|
-| `card_created` | QA | `type`, `title`, `checks` เป็นเลขงานสร้าง |
+| `card_created` | QA | `type`, `title`, `checks` เป็นเลขงานสร้าง และ `sprint` เมื่ออยู่ในสปรินต์ เหมือนการ์ดอื่น |
 | `qa_added`, `qa_removed`, `qa_restored` | งานสร้าง | `card` เป็นเลขการ์ด QA |
 | `qa_checks_cleared` | QA | `subtasks` เป็น `{ subtask_id, title }`, `cause` เป็น `build_left_review` หรือ `restored` |
 | `card_moved` | QA | `cause` เพิ่ม `build_left_review` และ `restored` |

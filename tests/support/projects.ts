@@ -31,6 +31,7 @@ export async function addCard(
       title,
       type: "build",
       sprintId: null,
+      withQa: false,
       createKey: randomUUID(),
       limit: 1000,
     }),

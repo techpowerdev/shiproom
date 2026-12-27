@@ -1,7 +1,8 @@
 import type { MoveCause } from "../domain/card-events.ts";
-import { checkMove, isReturned } from "../domain/card-rules.ts";
+import { checkMoves, isReturned, leavesReview } from "../domain/card-rules.ts";
 import type { CardStatus } from "../domain/cards.ts";
 import {
+  CARD_ROW,
   type Card,
   CardRejectedError,
   type CardRow,
@@ -12,6 +13,7 @@ import {
 } from "./cards.ts";
 import { type ActorContext, addEvents } from "./events.ts";
 import { lockProject } from "./projects.ts";
+import { clearQaTicks } from "./qa-checks.ts";
 import type { OrgContext } from "./with-org.ts";
 
 /** จุดแทรกไม่ได้อยู่ในช่องปลายทาง ตั้งใจไม่บอกว่ามีอยู่ที่อื่นหรือไม่ */
@@ -36,10 +38,7 @@ export async function moveCards(
 ): Promise<Card[]> {
   await lockProject(context, projectId);
   const cards = await findCards(context, projectId, numbers);
-  const rejections = cards.flatMap((card) => {
-    const rejection = checkMove(card, to);
-    return rejection ? [{ ...rejection, number: card.number }] : [];
-  });
+  const rejections = checkMoves(cards, to);
   if (rejections.length > 0) throw new CardRejectedError(rejections);
 
   const crossing = cards.filter(({ status }) => status !== to);
@@ -54,6 +53,7 @@ export async function moveCards(
         : await positionsAtEnd(context, projectId, moving, to);
     await placeCards(context, projectId, moving, to, positions);
     await addMoveEvents(context, projectId, crossing, to, "user");
+    await restartQa(context, projectId, crossing, to);
   }
   return readCards(context, projectId, numbers);
 }
@@ -70,6 +70,41 @@ export async function moveByRule(
   const positions = await positionsAtEnd(context, projectId, [card], to);
   await placeCards(context, projectId, [card], to, positions);
   await addMoveEvents(context, projectId, [card], to, cause);
+  await restartQa(context, projectId, [card], to);
+}
+
+/**
+ * งานสร้างที่ออกจากรอตรวจต้องตรวจใหม่ จึงล้างติ๊กของการ์ด QA และส่งกลับไปท้ายช่องรอทำ
+ * ต้องเรียกหลังย้ายการ์ดในคำสั่งแล้ว การ์ด QA ที่ผู้ใช้ย้ายเองจึงอยู่รอทำและไม่ถูกย้ายอีก
+ */
+async function restartQa(
+  context: ActorContext,
+  projectId: string,
+  moved: CardRow[],
+  to: CardStatus,
+): Promise<void> {
+  const numbers = moved.flatMap((card) =>
+    card.pair && leavesReview(card, to) ? [card.pair.number] : [],
+  );
+  if (numbers.length === 0) return;
+  const { rows: qaCards } = await context.client.query<CardRow>(
+    `SELECT ${CARD_ROW} FROM public.cards c
+     WHERE c.org_id = $1 AND c.project_id = $2 AND c.number = ANY ($3::integer[])
+     ORDER BY c.position, c.number`,
+    [context.orgId, projectId, numbers],
+  );
+  const cause = "build_left_review";
+  await clearQaTicks(
+    context,
+    projectId,
+    qaCards.map(({ id }) => id),
+    cause,
+  );
+  const checking = qaCards.filter(({ status }) => status === "in_progress");
+  if (checking.length === 0) return;
+  const positions = await positionsAtEnd(context, projectId, checking, "todo");
+  await placeCards(context, projectId, checking, "todo", positions);
+  await addMoveEvents(context, projectId, checking, "todo", cause);
 }
 
 const addMoveEvents = (

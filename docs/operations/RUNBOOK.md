@@ -105,6 +105,44 @@ COMMIT;
 
 ผลของ `UPDATE` คือจำนวนรายการที่ปิด ใช้กับทุกองค์กร จึงห้ามใส่คำสั้นหรือคำทั่วไป ถ้าข้อความมี `"` หรือ `\` ให้แบ่งเป็นช่วงที่ไม่มีสองตัวนี้แล้วรันทีละช่วงจนครบ และถ้ามี `'` ให้พิมพ์เป็น `''` ผลเป็น 0 แปลว่ายังไม่ได้ปิดอะไร ทำเสร็จแล้วเปิดประวัติของการ์ดนั้นตรวจ และลบคำสั่งนี้ออกจากประวัติของ SQL Editor ถ้ามีเก็บไว้
 
+## ตรวจคู่ QA หลังย้อนแอป
+
+ใช้เมื่อย้อนแอปไปรุ่นก่อนมีคู่ QA แล้วกลับมารุ่นใหม่ รุ่นเก่าไม่รู้จักคู่ จึงอาจปล่อยให้งานสร้างเสร็จทั้งที่ QA ค้าง หรือไม่ล้างติ๊กเมื่องานสร้างออกจากรอตรวจ
+
+1. รอให้รุ่นใหม่ใช้งานได้ แล้วเปิด SQL Editor ของ Neon ตรวจว่าเลือกฐานข้อมูลถูกตัว แล้วรันทั้งชุด คำสั่งนี้อ่านอย่างเดียวและค้นทุกองค์กร
+
+```sql
+BEGIN;
+GRANT shiproom_migrate TO CURRENT_USER;
+SET LOCAL ROLE shiproom_migrate;
+SELECT o.name AS org, p.key || '-' || b.number AS build, p.key || '-' || qa.number AS qa,
+  b.deleted_at IS NOT NULL AS build_deleted,
+  CASE WHEN b.status = 'done' THEN 'เสร็จทั้งที่ QA ค้าง' ELSE 'QA ยังไม่เริ่มตรวจใหม่' END AS problem
+FROM public.cards qa
+JOIN public.cards b
+  ON b.org_id = qa.org_id AND b.project_id = qa.project_id AND b.id = qa.checks_card_id
+JOIN public.projects p ON p.org_id = qa.org_id AND p.id = qa.project_id
+JOIN public.organizations o ON o.id = qa.org_id
+WHERE qa.deleted_at IS NULL AND qa.status <> 'done' AND (
+  b.status = 'done'
+  OR (qa.status = 'in_progress' AND b.status <> 'review')
+  OR EXISTS (
+    SELECT 1 FROM public.subtasks s
+    JOIN public.events e
+      ON e.org_id = s.org_id AND e.project_id = s.project_id AND e.card_id = b.id
+    WHERE s.org_id = qa.org_id AND s.project_id = qa.project_id AND s.card_id = qa.id
+      AND e.action = 'card_moved' AND e.detail->>'from' = 'review' AND e.at > s.done_at
+  )
+)
+ORDER BY 1, 2;
+RESET ROLE;
+REVOKE shiproom_migrate FROM CURRENT_USER;
+COMMIT;
+```
+
+2. ทุกใบในช่อง `build` ให้สมาชิกขององค์กรนั้นทำในหน้าเว็บ: ถ้าเสร็จไปแล้วให้ย้ายกลับไปกำลังทำก่อน จากนั้นย้ายเข้ารอตรวจแล้วย้ายออกหนึ่งรอบ ระบบจะล้างติ๊กและส่งการ์ด QA กลับไปรอทำ ถ้า `build_deleted` เป็นจริงให้กู้คืนก่อน ถ้ากู้คืนไม่ได้แล้วให้ลบการ์ด QA แทน
+3. รันคำสั่งเดิมอีกครั้ง ต้องไม่เหลือแถว
+
 ## กู้ข้อมูล
 
 ไฟล์สำรองอยู่ใน bucket ของ Cloudflare R2 ใต้ `daily/` ชื่อเป็นเวลา UTC เก็บ 30 วัน คำสั่งนี้กู้ลงฐานข้อมูลเปล่าเท่านั้น ไม่ทับของที่ใช้อยู่

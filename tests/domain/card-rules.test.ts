@@ -8,17 +8,19 @@ import {
 import {
   CARD_STATUSES,
   type CardStatus,
-  type CardType,
   parseCardDetail,
   parseCardStatus,
   parseSubtaskTitles,
 } from "../../src/domain/cards.ts";
 
-const TYPES: CardType[] = ["build", "general", "qa"];
-const everyState = TYPES.flatMap((type) => CARD_STATUSES.map((status) => ({ type, status })));
+// คู่ของงานสร้างกับการ์ด QA อยู่ใน qa-rules.test.ts
+const TYPES = ["build", "general"] as const;
+const everyState = TYPES.flatMap((type) =>
+  CARD_STATUSES.map((status) => ({ type, status, pair: null })),
+);
 
 // ตารางตาม "ค่าที่เสนอ" ในสเปก เขียนแยกจากโค้ด ช่องเดิมย้ายได้เสมอ
-const ALLOWED: Record<CardType, Record<CardStatus, CardStatus[]>> = {
+const ALLOWED: Record<(typeof TYPES)[number], Record<CardStatus, CardStatus[]>> = {
   build: {
     todo: ["in_progress", "review"],
     in_progress: ["todo", "review"],
@@ -31,7 +33,6 @@ const ALLOWED: Record<CardType, Record<CardStatus, CardStatus[]>> = {
     review: ["todo", "in_progress", "done"],
     done: ["in_progress"],
   },
-  qa: { todo: [], in_progress: [], review: [], done: [] },
 };
 
 test.each(everyState)("ย้าย $type จาก $status ได้เฉพาะตามตาราง (AC-9)", (card) => {
@@ -43,7 +44,7 @@ test.each(everyState)("ย้าย $type จาก $status ได้เฉพ�
 });
 
 test("BR-04 บอกกติกาและทางที่ทำได้เมื่อย้ายงานสร้างไปเสร็จก่อนรอตรวจ (AC-9)", () => {
-  expect(checkMove({ type: "build", status: "in_progress" }, "done")).toEqual({
+  expect(checkMove({ type: "build", status: "in_progress", pair: null }, "done")).toEqual({
     reason: "build_needs_review",
     rule: "BR-04",
     message: expect.stringContaining("รอตรวจ"),
@@ -60,9 +61,7 @@ test("นับว่าถูกส่งกลับเฉพาะเมื�
 
 test.each(everyState)("แก้งานย่อยของ $type ที่ $status ได้หรือไม่ (AC-8, AC-9)", (card) => {
   for (const kind of ["added", "ticked", "unticked", "removed"] as const) {
-    const isTick = kind === "ticked" || kind === "unticked";
-    const isBlocked = card.status === "done" || (card.type === "qa" && isTick);
-    expect(checkSubtaskChange(card, kind) !== null, kind).toBe(isBlocked);
+    expect(checkSubtaskChange(card, kind) !== null, kind).toBe(card.status === "done");
   }
 });
 

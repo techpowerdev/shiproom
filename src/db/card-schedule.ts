@@ -83,7 +83,8 @@ export async function returnToBacklog(
   await addScheduleEvents(context, projectId, cards, null, "sprint_deleted");
 }
 
-async function addScheduleEvents(
+/** บันทึกการย้ายสปรินต์ sprint_id ของแต่ละใบคือที่เดิม */
+export async function addScheduleEvents(
   context: ActorContext,
   projectId: string,
   cards: { id: string; sprint_id: string | null }[],

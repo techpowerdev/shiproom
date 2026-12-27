@@ -6,6 +6,8 @@ import { listCardEvents } from "../db/card-history.ts";
 import { BeforeNotFoundError, moveCards } from "../db/card-moves.ts";
 import { scheduleCards } from "../db/card-schedule.ts";
 import {
+  addQaCard,
+  type Card,
   CardNotFoundError,
   createCard,
   listDeletedCards,
@@ -92,21 +94,32 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
       const title = requireTitle(body.title);
       const type = parseCreatableCardType(body.type);
       if (!type) throw invalid("type", "เลือกประเภทเป็นงานสร้างหรือทั่วไป");
+      const { with_qa: withQa = false } = body;
+      if (typeof withQa !== "boolean") throw invalid("with_qa", "ระบุว่าสร้างการ์ด QA คู่กันหรือไม่");
+      if (withQa && type !== "build") throw invalid("with_qa", "สร้างการ์ด QA คู่กันได้เฉพาะงานสร้าง");
       const sprintId = readSprintTarget(body.sprint ?? null);
-      return createCard(context, id, { title, type, sprintId, createKey, limit: MAX_OPEN_CARDS });
+      const limit = MAX_OPEN_CARDS;
+      return createCard(context, id, { title, type, sprintId, withQa, createKey, limit });
     });
     switch (outcome.result) {
       case "created":
-        return c.json({ card: outcome.card }, 201);
+        return c.json({ card: outcome.card, qa_card: outcome.qaCard }, 201);
       case "existing":
-        return c.json({ card: outcome.card });
-      case "idempotency_mismatch": {
-        const { number, title } = outcome.card;
-        throw new ApiError("CONFLICT", "คำสั่งนี้เพิ่มการ์ดอื่นไปแล้ว", [
-          { reason: outcome.result, card: { number, title } },
-        ]);
-      }
+        return c.json({ card: outcome.card, qa_card: outcome.qaCard });
+      case "idempotency_mismatch":
+        throw sentAsOtherCard(outcome.card);
     }
+  });
+
+  routes.post(`${ACTIONS}/add_qa_card`, async (c) => {
+    const body = await readFields(c);
+    const { result, card } = await inProject(c, (context, { id }) => {
+      const createKey = readIdempotencyKey(c);
+      const buildNumber = requireCardNumber(body.card);
+      return addQaCard(context, id, { buildNumber, createKey, limit: MAX_OPEN_CARDS });
+    });
+    if (result === "idempotency_mismatch") throw sentAsOtherCard(card);
+    return c.json({ card }, result === "created" ? 201 : 200);
   });
 
   routes.post(`${ACTIONS}/update_card`, async (c) => {
@@ -234,6 +247,11 @@ export function cardRoutes({ pool }: { pool: pg.Pool }) {
 
   return routes;
 }
+
+const sentAsOtherCard = ({ number, title }: Card) =>
+  new ApiError("CONFLICT", "คำสั่งนี้เพิ่มการ์ดอื่นไปแล้ว", [
+    { reason: "idempotency_mismatch", card: { number, title } },
+  ]);
 
 const isPositiveInteger = (raw: unknown): raw is number =>
   Number.isSafeInteger(raw) && Number(raw) > 0;

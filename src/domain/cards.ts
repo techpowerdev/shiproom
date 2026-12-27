@@ -20,6 +20,16 @@ const MAX_SUBTASK_LENGTH = 200;
 
 export const parseCardTitle = (raw: unknown) => parseLine(raw, MAX_TITLE_LENGTH);
 
+const QA_TITLE_PREFIX = "ตรวจ: ";
+
+/** ชื่อเริ่มต้นของการ์ด QA จากชื่องานสร้างตอนนั้น ตัดให้ไม่เกินความยาวที่เก็บได้ */
+export function qaCardTitle(buildTitle: string): string {
+  const cut = [...`${QA_TITLE_PREFIX}${buildTitle}`].slice(0, MAX_TITLE_LENGTH).join("");
+  const title = parseCardTitle(cut);
+  if (!title) throw new Error("ตั้งชื่อการ์ด QA จากชื่องานสร้างไม่ได้");
+  return title;
+}
+
 export const parseCardDetail = (raw: unknown) => parseText(raw, MAX_DETAIL_LENGTH);
 
 export const parseCardStatus = (raw: unknown): CardStatus | null =>

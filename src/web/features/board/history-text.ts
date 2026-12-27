@@ -1,22 +1,28 @@
-import type { CardChange, MoveCause } from "../../../domain/card-events.ts";
+import type { CardChange, MoveCause, RestartCause } from "../../../domain/card-events.ts";
 import { STATUS_NAMES } from "./api.ts";
 
 /** ข้อความที่ผู้ใช้พิมพ์ แยกไว้เพื่อแสดงโดยไม่ให้ทิศทางการเขียนกระทบส่วนอื่น */
 export type UserText = { text: string };
 export type Line = (string | UserText)[];
 
+const QA_RESTARTED: Record<RestartCause, string> = {
+  build_left_review: "งานสร้างออกจากรอตรวจ",
+  restored: "กู้คืนการ์ด",
+};
+
 const MOVED_BY_SYSTEM: Record<Exclude<MoveCause, "user">, string> = {
   subtask_ticked: "ติ๊กงานย่อย",
   subtask_unticked: "เอาติ๊กงานย่อยออก",
   subtasks_added: "เพิ่มงานย่อย",
+  ...QA_RESTARTED,
 };
 
 const quote = (text: string): Line => ['"', { text }, '"'];
 
 const placeName = (sprint: string | null) => (sprint === null ? "Backlog" : { text: sprint });
 
-/** ข้อความของรายการหนึ่งในประวัติ บรรทัดละหนึ่งเรื่อง */
-export function describeChange(change: CardChange | null): Line[] {
+/** ข้อความของรายการหนึ่งในประวัติ บรรทัดละหนึ่งเรื่อง projectKey ใช้ประกอบรหัสของอีกใบในคู่ */
+export function describeChange(change: CardChange | null, projectKey: string): Line[] {
   if (!change) return [["มีการเปลี่ยนแปลงที่หน้านี้ยังแสดงไม่ได้"]];
   switch (change.action) {
     case "card_created":
@@ -25,6 +31,7 @@ export function describeChange(change: CardChange | null): Line[] {
           "สร้างการ์ด ",
           ...quote(change.title),
           ...(change.sprint ? [" ใน ", { text: change.sprint }] : []),
+          ...(change.checks ? [` เพื่อตรวจ ${projectKey}-${change.checks}`] : []),
         ],
       ];
     case "card_updated": {
@@ -64,5 +71,13 @@ export function describeChange(change: CardChange | null): Line[] {
       return [["เอาติ๊กออกจากงานย่อย ", ...quote(change.title)]];
     case "subtask_removed":
       return [["ลบงานย่อย ", ...quote(change.title)]];
+    case "qa_added":
+      return [[`สร้างการ์ด QA ${projectKey}-${change.card}`]];
+    case "qa_removed":
+      return [[`ลบการ์ด QA ${projectKey}-${change.card}`]];
+    case "qa_restored":
+      return [[`กู้คืนการ์ด QA ${projectKey}-${change.card}`]];
+    case "qa_checks_cleared":
+      return [[`ล้างติ๊ก ${change.titles.length} ข้อ เพราะ${QA_RESTARTED[change.cause]}`]];
   }
 }

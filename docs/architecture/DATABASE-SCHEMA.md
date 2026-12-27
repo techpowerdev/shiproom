@@ -53,7 +53,7 @@ erDiagram
 
 ### ตารางที่มีกติกามากที่สุด
 
-ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา ส่วนที่สร้างแล้วอยู่ใน design ของ [board/001](../features/board/001-projects-and-board/design.md#ข้อมูล) [board/002](../features/board/002-cards-and-subtasks/design.md#ข้อมูล) กับ [sprints/001](../features/sprints/001-plan-and-start/design.md#ข้อมูล) และ migration ที่เหลือเป็นแนวทางของสเปกถัดไป
+ตัดมาเฉพาะคอลัมน์ที่เกี่ยวกับกติกา ส่วนที่สร้างแล้วอยู่ใน design ของ [board/001](../features/board/001-projects-and-board/design.md#ข้อมูล) [board/002](../features/board/002-cards-and-subtasks/design.md#ข้อมูล) [sprints/001](../features/sprints/001-plan-and-start/design.md#ข้อมูล) กับ [qa/001](../features/qa/001-qa-pairs/design.md#ข้อมูล) และ migration ที่เหลือเป็นแนวทางของสเปกถัดไป
 
 ```sql
 CREATE TABLE organizations (
@@ -101,6 +101,7 @@ CREATE TABLE cards (
     CHECK (status IN ('todo', 'in_progress', 'review', 'done')),
   sprint_id uuid,
   list_id uuid,
+  -- งานสร้างที่การ์ด QA ใบนี้ตรวจ แอปแก้ไม่ได้ และการลบไม่ล้างค่านี้
   checks_card_id uuid,
   assignee_user_id uuid,
   position double precision NOT NULL,
@@ -118,14 +119,14 @@ CREATE TABLE cards (
   FOREIGN KEY (org_id, project_id, checks_card_id)
     REFERENCES cards (org_id, project_id, id),
   CHECK (sprint_id IS NULL OR list_id IS NULL),
-  CHECK (checks_card_id IS NULL OR type = 'qa'),
+  CHECK ((type = 'qa') = (checks_card_id IS NOT NULL)),
   CHECK (type <> 'qa' OR status <> 'review'),
   CHECK ((status = 'done') = (done_at IS NOT NULL)),
   -- มอบหมายคนนอกองค์กรไม่ได้ สเปกของ agent จะเพิ่ม assignee_agent_id และให้มีได้อย่างเดียว
   FOREIGN KEY (org_id, assignee_user_id) REFERENCES memberships (org_id, user_id)
     ON DELETE SET NULL (assignee_user_id)
 );
--- งานสร้างหนึ่งใบมีการ์ด QA ได้ใบเดียว
+-- งานสร้างหนึ่งใบมีการ์ด QA ที่ใช้อยู่ได้ใบเดียว
 CREATE UNIQUE INDEX one_qa_per_build
   ON cards (org_id, project_id, checks_card_id) WHERE deleted_at IS NULL;
 -- ใช้เปิดหน้า Backlog และบอร์ด และหางานถัดไป
