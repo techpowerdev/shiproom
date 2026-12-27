@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  CHECK_COMMAND,
   connectCommand,
   disconnectCommand,
 } from "../../src/web/features/agents/connect-command.ts";
@@ -9,4 +10,5 @@ test("คำสั่งต่อใช้ที่อยู่ของหน�
     'claude mcp add --transport http shiproom-cafe https://shiproom.example/mcp --header "Authorization: Bearer shiproom_agent_x"',
   );
   expect(disconnectCommand("CAFE")).toBe("claude mcp remove shiproom-cafe");
+  expect(CHECK_COMMAND).toBe("claude mcp list");
 });

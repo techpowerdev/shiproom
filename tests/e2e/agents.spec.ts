@@ -73,6 +73,10 @@ test("เพิ่ม agent แล้วต่อได้ และ token แ�
     `claude mcp add --transport http shiproom-cafe ${new URL(page.url()).origin}/mcp --header "Authorization: Bearer ${token}"`,
   );
   await expect(page.getByLabel(/^ถ้าเคยต่อ ShipRoom/)).toHaveValue("claude mcp remove shiproom-cafe");
+  await expect(page.getByLabel(/^ตรวจว่าต่อได้แล้ว/)).toHaveValue("claude mcp list");
+  await expect(dialog(page)).toContainText(
+    "บรรทัด shiproom-cafe ต้องขึ้นว่า Connected ถ้าไม่ขึ้น ให้รันอีกครั้ง",
+  );
   await page.getByText("ใช้ agent อื่น").click();
   await expect(page.getByLabel("Token", { exact: true })).toHaveValue(token);
   await expectUsable(page);
@@ -186,6 +190,7 @@ test("ทุกค่าที่ต้องเอาไปใช้มีป�
   await expect(page.getByText("คัดลอกแล้ว")).toBeHidden();
   await page.getByText("ใช้ agent อื่น").click();
   await button(page, "คัดลอก ถ้าเคยต่อ ShipRoom ในโฟลเดอร์นี้ ให้รันคำสั่งนี้ก่อน").click();
+  await button(page, "คัดลอก ตรวจว่าต่อได้แล้ว ให้รันในโฟลเดอร์เดิม").click();
   await button(page, "คัดลอก ที่อยู่ MCP").click();
   await button(page, "คัดลอก Token").click();
   await expect(page.getByText("คัดลอกแล้ว").last()).toBeVisible();
@@ -193,6 +198,7 @@ test("ทุกค่าที่ต้องเอาไปใช้มีป�
   expect(await page.evaluate("window.copied")).toEqual([
     shown,
     "claude mcp remove shiproom-cafe",
+    "claude mcp list",
     `${new URL(page.url()).origin}/mcp`,
     shown.match(TOKEN)?.[0],
   ]);
@@ -323,6 +329,8 @@ test("ออก token ใหม่และคัดลอกทุกค่า�
   await page.keyboard.press("Enter");
   await tabTo(page, button(page, "คัดลอก ถ้าเคยต่อ ShipRoom ในโฟลเดอร์นี้ ให้รันคำสั่งนี้ก่อน"));
   await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "คัดลอก ตรวจว่าต่อได้แล้ว ให้รันในโฟลเดอร์เดิม"));
+  await page.keyboard.press("Enter");
   await tabTo(page, page.locator("summary"));
   await page.keyboard.press("Enter");
   for (const name of ["คัดลอก ที่อยู่ MCP", "คัดลอก Token"]) {
@@ -335,6 +343,7 @@ test("ออก token ใหม่และคัดลอกทุกค่า�
   expect(await page.evaluate("window.copied")).toEqual([
     shown,
     "claude mcp remove shiproom-cafe",
+    "claude mcp list",
     `${new URL(page.url()).origin}/mcp`,
     token,
   ]);
