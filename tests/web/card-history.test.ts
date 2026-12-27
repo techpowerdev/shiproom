@@ -5,7 +5,7 @@ import { addNewest, addOlder } from "../../src/web/features/board/history-pages.
 import { describeChange } from "../../src/web/features/board/history-text.ts";
 
 const textOf = (change: CardChange | null) =>
-  describeChange(change).map((line) =>
+  describeChange(change, "CAFE").map((line) =>
     line.map((part) => (typeof part === "string" ? part : part.text)).join(""),
   );
 const moved = { action: "card_moved", from: "todo", to: "in_progress" } as const;
@@ -54,6 +54,27 @@ test.each<[CardChange | null, string[]]>([
   [{ action: "subtask_ticked", title: "ก" }, ['ติ๊กงานย่อย "ก"']],
   [{ action: "subtask_unticked", title: "ก" }, ['เอาติ๊กออกจากงานย่อย "ก"']],
   [{ action: "subtask_removed", title: "ก" }, ['ลบงานย่อย "ก"']],
+  [{ action: "card_created", title: "ตรวจ: ก", checks: 7 }, ['สร้างการ์ด "ตรวจ: ก" เพื่อตรวจ CAFE-7']],
+  [
+    { action: "card_created", title: "ตรวจ: ก", sprint: "สปรินต์ 2", checks: 7 },
+    ['สร้างการ์ด "ตรวจ: ก" ใน สปรินต์ 2 เพื่อตรวจ CAFE-7'],
+  ],
+  [{ action: "qa_added", card: 8 }, ["สร้างการ์ด QA CAFE-8"]],
+  [{ action: "qa_removed", card: 8 }, ["ลบการ์ด QA CAFE-8"]],
+  [{ action: "qa_restored", card: 8 }, ["กู้คืนการ์ด QA CAFE-8"]],
+  [
+    { action: "qa_checks_cleared", titles: ["ก", "ข", "ค"], cause: "build_left_review" },
+    ["ล้างติ๊ก 3 ข้อ เพราะงานสร้างออกจากรอตรวจ"],
+  ],
+  [{ action: "qa_checks_cleared", titles: ["ก"], cause: "restored" }, ["ล้างติ๊ก 1 ข้อ เพราะกู้คืนการ์ด"]],
+  [
+    { action: "card_moved", from: "in_progress", to: "todo", cause: "build_left_review" },
+    ["การ์ดย้ายจากกำลังทำไปรอทำเอง เพราะงานสร้างออกจากรอตรวจ"],
+  ],
+  [
+    { action: "card_moved", from: "in_progress", to: "todo", cause: "restored" },
+    ["การ์ดย้ายจากกำลังทำไปรอทำเอง เพราะกู้คืนการ์ด"],
+  ],
   [{ action: "card_deleted" }, ["ลบการ์ด"]],
   [{ action: "card_restored" }, ["กู้คืนการ์ด"]],
   [null, ["มีการเปลี่ยนแปลงที่หน้านี้ยังแสดงไม่ได้"]],

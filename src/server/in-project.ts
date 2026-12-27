@@ -62,11 +62,17 @@ function toApiError(error: unknown, { key }: Project): unknown {
   if (error instanceof CardRejectedError) {
     const [first] = error.rejections;
     const others = error.rejections.length - 1;
-    const message = first ? `${codeOf(first.number)} ${first.message}` : error.message;
+    const text = typeof first?.message === "function" ? first.message(codeOf) : first?.message;
+    const message = first ? `${codeOf(first.number)} ${text}` : error.message;
     return new ApiError(
       "RULE_REJECTED",
       others > 0 ? `${message} และมีอีก ${others} ใบที่ทำไม่ได้` : message,
-      error.rejections.map(({ reason, rule, number }) => ({ reason, rule, card: codeOf(number) })),
+      error.rejections.map(({ reason, rule, number, qaCard }) => ({
+        reason,
+        rule,
+        card: codeOf(number),
+        ...(qaCard !== undefined && { qa_card: codeOf(qaCard) }),
+      })),
     );
   }
   if (error instanceof BeforeNotFoundError) {

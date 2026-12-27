@@ -21,7 +21,7 @@
   "error": {
     "code": "RULE_REJECTED",
     "message": "CAFE-7 ยังเสร็จไม่ได้ ต้องให้การ์ด QA CAFE-8 ผ่านก่อน",
-    "details": [{ "reason": "qa_not_passed", "rule": "BR-03", "card": "CAFE-7" }],
+    "details": [{ "reason": "qa_not_passed", "rule": "BR-03", "card": "CAFE-7", "qa_card": "CAFE-8" }],
     "request_id": "req_123"
   }
 }
@@ -34,7 +34,7 @@
 | 403 | `FORBIDDEN` | ยืนยันตัวตนแล้ว แต่ไม่มีสิทธิ์ทำสิ่งนี้ หรือคำขอมาจากเว็บอื่น (ข้อมูลขององค์กรอื่นใช้ `404`) |
 | 404 | `NOT_FOUND` | ไม่พบ หรือเป็นขององค์กรอื่น ตอบเหมือนกันเสมอ ถ้าเข้าถึงโปรเจกต์ได้แต่ไม่พบสิ่งข้างใน `details` มี `reason` เป็น `card_not_found`, `subtask_not_found` หรือ `sprint_not_found` |
 | 409 | `CONFLICT` | ข้อมูลถูกแก้ไปแล้ว `Idempotency-Key` เดิมมากับข้อมูลที่ต่างไป หรือสถานะตอนนี้ทำไม่ได้ (บอกเหตุผลใน `details`) |
-| 422 | `RULE_REJECTED` | ผิดกติกา `details` มี `reason` และ `card` ของทุกใบที่ผิด (การปฏิเสธของสปรินต์ไม่มี `card`) และ `rule` เมื่อตรงกับ BR |
+| 422 | `RULE_REJECTED` | ผิดกติกา `details` มี `reason` และ `card` ของทุกใบที่ผิด (การปฏิเสธของสปรินต์ไม่มี `card`) และ `rule` เมื่อตรงกับ BR ส่วน `qa_card` มีเฉพาะ `qa_not_passed` |
 | 429 | `RATE_LIMITED` | เรียกถี่เกินไป |
 | 500 | `INTERNAL` | ระบบผิดพลาด |
 | 503 | `BUSY` | รอคำสั่งอื่นนานเกินไป ไม่มีอะไรเปลี่ยน ส่งใหม่ได้ตาม `Retry-After` |
@@ -61,10 +61,10 @@
 | POST | `/api/v1/invites/read` | ดูคำเชิญก่อนเข้าร่วม | ล็อกอินแล้ว | `accounts/002` |
 | POST | `/api/v1/invites/accept` | รับคำเชิญ | ล็อกอินแล้ว | `accounts/002` |
 | POST | `/api/v1/orgs/:org/projects` | สร้างโปรเจกต์ | เจ้าของ | `board/001` |
-| GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ด การ์ดที่ยังไม่เสร็จทุกใบ ที่เสร็จล่าสุด 50 ใบ ชื่อสมาชิก และสปรินต์ที่ยังไม่จบ | สมาชิก | `board/001`, `board/002`, `sprints/001` |
-| GET | `/api/v1/orgs/:org/projects/:project/cards` | การ์ดที่เสร็จ (`status=done`) หรือที่ลบและยังกู้คืนได้ (`deleted=true`) แบ่งหน้าด้วย `cursor` ใบที่เสร็จกรองด้วย `sprint` ได้ เป็นรหัสสปรินต์หรือ `none` คือ Backlog | สมาชิก | `board/002`, `sprints/001` |
-| GET | `/api/v1/orgs/:org/projects/:project/backlog` | สปรินต์ที่ยังไม่จบ การ์ดที่ยังไม่เสร็จทุกใบพร้อมที่อยู่ จำนวนที่เสร็จของแต่ละส่วน และวันนี้ตามเขตเวลาขององค์กร | สมาชิก | `sprints/001` |
-| GET | `/api/v1/orgs/:org/projects/:project/cards/:no` | การ์ดหนึ่งใบพร้อมรายละเอียด งานย่อย และสปรินต์ที่อยู่ | สมาชิก | `board/002`, `sprints/001` |
+| GET | `/api/v1/orgs/:org/projects/:project` | อ่านบอร์ด การ์ดที่ยังไม่เสร็จทุกใบ ที่เสร็จล่าสุด 50 ใบ ชื่อสมาชิก และสปรินต์ที่ยังไม่จบ | สมาชิก | `board/001`, `board/002`, `sprints/001`, `qa/001` |
+| GET | `/api/v1/orgs/:org/projects/:project/cards` | การ์ดที่เสร็จ (`status=done`) หรือที่ลบและยังกู้คืนได้ (`deleted=true`) แบ่งหน้าด้วย `cursor` ใบที่เสร็จกรองด้วย `sprint` ได้ เป็นรหัสสปรินต์หรือ `none` คือ Backlog | สมาชิก | `board/002`, `sprints/001`, `qa/001` |
+| GET | `/api/v1/orgs/:org/projects/:project/backlog` | สปรินต์ที่ยังไม่จบ การ์ดที่ยังไม่เสร็จทุกใบพร้อมที่อยู่ จำนวนที่เสร็จของแต่ละส่วน และวันนี้ตามเขตเวลาขององค์กร | สมาชิก | `sprints/001`, `qa/001` |
+| GET | `/api/v1/orgs/:org/projects/:project/cards/:no` | การ์ดหนึ่งใบพร้อมรายละเอียด งานย่อย และสปรินต์ที่อยู่ | สมาชิก | `board/002`, `sprints/001`, `qa/001` |
 | GET | `/api/v1/orgs/:org/projects/:project/cards/:no/events` | ประวัติของการ์ดที่ยังไม่ถูกลบ จากใหม่ไปเก่า แบ่งหน้าด้วย `cursor` | สมาชิก | `board/003` |
 | POST | `/api/v1/orgs/:org/projects/:project/actions/:name` | ทำหนึ่งคำสั่ง แต่ละคำสั่งลงทะเบียนเป็น path ของตัวเอง | ตามคำสั่ง | ตามตารางล่าง |
 | GET | `/api/v1/orgs/:org/projects/:project/live` | อัปเดตสด (SSE) | สมาชิก | `board/004` |
@@ -76,11 +76,13 @@
 | POST | `/mcp` | เครื่องมือของ agent | token ของ agent | `agent-mcp/` |
 | GET | `/healthz` | ตรวจว่าระบบทำงาน | ทุกคน | M0 |
 
+ทุกที่ที่คืนการ์ดมี `pair` คืออีกใบของคู่ QA เป็น `{ number, title, status, deleted, restorable }` หรือ `null` งานสร้างได้เฉพาะการ์ด QA ที่ยังไม่ถูกลบ ส่วนการ์ด QA ได้งานสร้างแม้ถูกลบแล้ว เมื่อลบเกิน 30 วัน `title` และ `status` เป็น `null` ([qa/001](../features/qa/001-qa-pairs/design.md#api))
+
 ### คำสั่งของ `actions/:name`
 
 | กลุ่ม | คำสั่ง | สิทธิ์ | กติกา | สเปก |
 |---|---|---|---|---|
-| การ์ด | `create_card`, `update_card`, `delete_card`, `restore_card`, `move_cards`, `assign_cards` | สมาชิก | BR-08, BR-11 | `board/001`, `board/002` |
+| การ์ด | `create_card`, `update_card`, `delete_card`, `restore_card`, `move_cards`, `assign_cards` | สมาชิก | BR-03, BR-04, BR-08, BR-11 | `board/001`, `board/002`, `qa/001` |
 | งานย่อย | `add_subtasks`, `remove_subtask`, `tick_subtask` | สมาชิก | BR-01, BR-02 | `board/002` |
 | QA | `add_qa_card`, `pass_qa`, `fail_qa` | สมาชิก | BR-03 ถึง BR-06 | `qa/001`, `qa/002` |
 | สปรินต์ | `create_sprint`, `update_sprint`, `delete_sprint`, `start_sprint`, `schedule_cards`, `complete_sprint` | สมาชิก | BR-08 ถึง BR-11 | `sprints/001`, `sprints/002` |
@@ -88,6 +90,10 @@
 | คำขอ | `create_request`, `delete_request`, `send_request_to_agent`, `plan_request` | สมาชิก | BR-12 | `requests/001` |
 | คำถาม | `answer_question`, `approve_subtasks` | สมาชิก | BR-16, BR-17 | `questions/001`, `questions/002` |
 | โปรเจกต์ | `update_project` | เจ้าของ | BR-17 | `board/001` (ชื่อ), `questions/002` (อนุมัติงานย่อยก่อน) |
+
+- `create_card` รับ `with_qa` เป็น `true` เพื่อสร้างการ์ด QA คู่กับงานสร้าง และคืน `qa_card` ด้วยเสมอ (`null` เมื่อไม่มี)
+- `add_qa_card` ได้ `201` พร้อมการ์ด QA ใบใหม่ หรือ `200` พร้อมใบเดิมเมื่อมีคู่อยู่แล้ว
+- เหตุผลของ `422` เรื่องคู่ QA: `qa_not_passed`, `qa_not_ready`, `qa_has_no_review`, `qa_needs_result`, `not_a_build`, `build_done`, `build_has_qa`
 
 ## 4. เครื่องมือ MCP
 

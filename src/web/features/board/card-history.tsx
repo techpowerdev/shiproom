@@ -9,6 +9,7 @@ const TITLES_SHOWN = 5;
 type CardHistoryProps = {
   orgId: string;
   projectId: string;
+  projectKey: string;
   number: number;
   timeZone: string;
   /** ชุดใหม่ทุกครั้งที่บอร์ดอ่านใหม่ */
@@ -43,7 +44,7 @@ export function CardHistory(props: CardHistoryProps) {
 }
 
 function HistoryList(props: CardHistoryProps) {
-  const { orgId, projectId, number, timeZone, cards, doneCommands } = props;
+  const { orgId, projectId, projectKey, number, timeZone, cards, doneCommands } = props;
   const [history, setHistory] = useState<HistoryPage>();
   const [failure, setFailure] = useState<Failure>();
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -146,7 +147,12 @@ function HistoryList(props: CardHistoryProps) {
       {history && history.events.length > 0 && (
         <ol className="history" ref={list}>
           {history.events.map((event) => (
-            <HistoryItem key={event.id} event={event} time={time.format(new Date(event.at))} />
+            <HistoryItem
+              key={event.id}
+              event={event}
+              time={time.format(new Date(event.at))}
+              projectKey={projectKey}
+            />
           ))}
         </ol>
       )}
@@ -164,7 +170,9 @@ function HistoryList(props: CardHistoryProps) {
   );
 }
 
-function HistoryItem({ event, time }: { event: HistoryEvent; time: string }) {
+type HistoryItemProps = { event: HistoryEvent; time: string; projectKey: string };
+
+function HistoryItem({ event, time, projectKey }: HistoryItemProps) {
   const { id, at, actor, change } = event;
   return (
     <li data-event={id} tabIndex={-1}>
@@ -173,13 +181,15 @@ function HistoryItem({ event, time }: { event: HistoryEvent; time: string }) {
         {actor.kind === "agent" && <span className="history-agent">Agent</span>}
         <time dateTime={at}>{time}</time>
       </p>
-      {describeChange(change).map((line, index) => (
+      {describeChange(change, projectKey).map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: ข้อความของรายการหนึ่งไม่เปลี่ยน
         <p key={index}>
           <LineText line={line} />
         </p>
       ))}
-      {change?.action === "subtasks_added" && <AddedTitles titles={change.titles} />}
+      {(change?.action === "subtasks_added" || change?.action === "qa_checks_cleared") && (
+        <SubtaskTitles titles={change.titles} />
+      )}
     </li>
   );
 }
@@ -190,7 +200,7 @@ const LineText = ({ line }: { line: Line }) =>
     typeof part === "string" ? part : <bdi key={index}>{part.text}</bdi>,
   );
 
-function AddedTitles({ titles }: { titles: string[] }) {
+function SubtaskTitles({ titles }: { titles: string[] }) {
   const rest = titles.slice(TITLES_SHOWN);
   return (
     <>

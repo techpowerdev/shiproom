@@ -169,6 +169,7 @@ test("สมาชิกเพิ่ม 20 ใบพร้อมกันได�
     title: "สุดท้าย",
     status: "todo",
     assignee_id: null,
+    pair: null,
     subtasks: { total: 0, done: 0 },
   });
 });

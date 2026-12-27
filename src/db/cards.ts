@@ -1,14 +1,15 @@
-import { createHash } from "node:crypto";
-import type { Rejection } from "../domain/card-rules.ts";
+import { createHash, randomUUID } from "node:crypto";
+import { type CardRejection, checkAddQa, type PairState } from "../domain/card-rules.ts";
 import {
   type CardStatus,
   type CardType,
   type CreatableCardType,
+  qaCardTitle,
   RESTORE_DAYS,
 } from "../domain/cards.ts";
 import { type ActorContext, addEvents } from "./events.ts";
 import { lockProject } from "./projects.ts";
-import { findOpenSprint, type Sprint } from "./sprints.ts";
+import { findOpenSprint, findSprint, type Sprint } from "./sprints.ts";
 import type { OrgContext } from "./with-org.ts";
 
 export type Card = {
@@ -19,7 +20,10 @@ export type Card = {
   /** ชื่ออยู่ในรายชื่อสมาชิกที่บอร์ดส่งไปด้วย */
   assignee_id: string | null;
   subtasks: { total: number; done: number };
+  pair: Pair | null;
 };
+/** อีกใบของคู่ ชื่อและสถานะเป็น null เมื่อถูกลบจนกู้คืนไม่ได้แล้ว */
+export type Pair = Omit<PairState, "status"> & { title: string | null; status: CardStatus | null };
 export type Subtask = { id: string; title: string; done: boolean };
 export type FullCard = Omit<Card, "subtasks"> & {
   detail: string;
@@ -39,10 +43,12 @@ export class CardNotFoundError extends Error {
   }
 }
 
+type NumberedRejection = CardRejection & { number: number };
+
 /** ผิดกติกา ไม่มีการ์ดใบไหนเปลี่ยน */
 export class CardRejectedError extends Error {
-  readonly rejections: (Rejection & { number: number })[];
-  constructor(rejections: (Rejection & { number: number })[]) {
+  readonly rejections: NumberedRejection[];
+  constructor(rejections: NumberedRejection[]) {
     super("ผิดกติกาของการ์ด");
     this.rejections = rejections;
   }
@@ -55,10 +61,32 @@ export class OpenCardLimitError extends Error {
   }
 }
 
+/**
+ * อีกใบของคู่ของการ์ด c งานสร้างมีเฉพาะการ์ด QA ที่ยังไม่ถูกลบ การ์ด QA ได้งานสร้างแม้ถูกลบแล้ว
+ * แยกสองทางเพราะเงื่อนไข OR ใช้ index ของแต่ละทางไม่ได้
+ */
+const pairOf = (columns: string) => {
+  const select = `SELECT json_build_object(${columns}) FROM public.cards p
+     WHERE p.org_id = c.org_id AND p.project_id = c.project_id`;
+  return `CASE c.type
+    WHEN 'build' THEN (${select} AND p.checks_card_id = c.id AND p.deleted_at IS NULL)
+    WHEN 'qa' THEN (${select} AND p.id = c.checks_card_id)
+  END AS pair`;
+};
+const CAN_RESTORE = `p.deleted_at > now() - interval '${RESTORE_DAYS} days'`;
+const PAIR_BASE = `'number', p.number, 'deleted', p.deleted_at IS NOT NULL,
+  'restorable', coalesce(${CAN_RESTORE}, false)`;
+/** สำหรับตรวจกติกาเท่านั้น ห้ามส่งออก เพราะมีสถานะของการ์ดที่ครบกำหนดซ่อนแล้ว */
+const PAIR_STATE = pairOf(`${PAIR_BASE}, 'status', p.status`);
+const PAIR = pairOf(`${PAIR_BASE},
+  'title', CASE WHEN p.deleted_at IS NULL OR ${CAN_RESTORE} THEN p.title END,
+  'status', CASE WHEN p.deleted_at IS NULL OR ${CAN_RESTORE} THEN p.status END`);
+
 export const CARD = `c.number, c.type, c.title, c.status, c.assignee_user_id AS assignee_id,
   (SELECT json_build_object('total', count(*), 'done', count(s.done_at))
    FROM public.subtasks s
-   WHERE s.org_id = c.org_id AND s.project_id = c.project_id AND s.card_id = c.id) AS subtasks`;
+   WHERE s.org_id = c.org_id AND s.project_id = c.project_id AND s.card_id = c.id) AS subtasks,
+  ${PAIR}`;
 
 const SPRINT_REF = `(SELECT json_build_object('id', s.id, 'name', s.name, 'status', s.status)
    FROM public.sprints s
@@ -200,7 +228,7 @@ export async function readFullCard(
 ): Promise<FullCard> {
   const { rows } = await client.query<FullCard>(
     `SELECT c.number, c.type, c.title, c.status, c.assignee_user_id AS assignee_id,
-       c.detail, c.version, ${SPRINT_REF},
+       c.detail, c.version, ${SPRINT_REF}, ${PAIR},
        (SELECT coalesce(
           json_agg(json_build_object('id', s.id, 'title', s.title, 'done', s.done_at IS NOT NULL)
             ORDER BY s.position), '[]')
@@ -221,7 +249,11 @@ export type CardRow = {
   status: CardStatus;
   assignee_id: string | null;
   sprint_id: string | null;
+  pair: PairState | null;
 };
+
+export const CARD_ROW = `c.id, c.number, c.type, c.status, c.assignee_user_id AS assignee_id,
+  c.sprint_id, ${PAIR_STATE}`;
 
 /** อ่านการ์ดที่จะแก้ ตามลำดับที่ส่ง ต้องเรียก lockProject ก่อน */
 export async function findCards(
@@ -230,10 +262,10 @@ export async function findCards(
   numbers: number[],
 ): Promise<CardRow[]> {
   const { rows } = await client.query<CardRow>(
-    `SELECT id, number, type, status, assignee_user_id AS assignee_id, sprint_id
-     FROM public.cards
-     WHERE org_id = $1 AND project_id = $2 AND number = ANY ($3::integer[]) AND deleted_at IS NULL
-     ORDER BY array_position($3::integer[], number)`,
+    `SELECT ${CARD_ROW} FROM public.cards c
+     WHERE c.org_id = $1 AND c.project_id = $2 AND c.number = ANY ($3::integer[])
+       AND c.deleted_at IS NULL
+     ORDER BY array_position($3::integer[], c.number)`,
     [orgId, projectId, numbers],
   );
   const found = new Set(rows.map(({ number }) => number));
@@ -286,69 +318,186 @@ type NewCard = {
   type: CreatableCardType;
   /** null คือ Backlog */
   sprintId: string | null;
+  /** สร้างการ์ด QA คู่กัน ใช้กับงานสร้างเท่านั้น */
+  withQa: boolean;
   createKey: string;
   limit: number;
 };
-export type CreateCardResult = {
-  result: "created" | "existing" | "idempotency_mismatch";
-  card: Card;
-};
+type CreateResult = "created" | "existing" | "idempotency_mismatch";
+export type CreateCardResult = { result: CreateResult; card: Card; qaCard: Card | null };
 
 export async function createCard(
   context: ActorContext,
   projectId: string,
-  { title, type, sprintId, createKey, limit }: NewCard,
+  { title, type, sprintId, withQa, createKey, limit }: NewCard,
 ): Promise<CreateCardResult> {
-  const { client, orgId, userId } = context;
   await lockProject(context, projectId);
 
-  const fingerprint = createHash("sha256")
-    // ไม่ใส่ช่องที่ว่าง คีย์ที่ส่งก่อนมีสปรินต์จึงยังส่งซ้ำได้
-    .update(JSON.stringify([userId, type, title, ...(sprintId ? [sprintId] : [])]))
+  const hash = createHash("sha256")
+    // ไม่ใส่ช่องที่ว่าง คีย์ที่ส่งก่อนมีสปรินต์หรือคู่ QA จึงยังส่งซ้ำได้
+    .update(
+      JSON.stringify([
+        context.userId,
+        type,
+        title,
+        ...(sprintId ? [sprintId] : []),
+        ...(withQa ? ["with_qa"] : []),
+      ]),
+    )
     .digest();
-  const { rows: sameKey } = await client.query<{ number: number; is_same: boolean }>(
-    `SELECT number, create_hash = $4 AS is_same FROM public.cards
-     WHERE org_id = $1 AND project_id = $2 AND create_key = $3`,
-    [orgId, projectId, createKey, fingerprint],
-  );
-  if (sameKey[0]) {
-    const { number, is_same } = sameKey[0];
-    // การ์ดที่ลบแล้วตอบว่าไม่พบ ก่อนบอกว่าข้อมูลตรงกันหรือไม่
-    return {
-      result: is_same ? "existing" : "idempotency_mismatch",
-      card: await readCard(context, projectId, number),
-    };
+  const sent = await findSent(context, projectId, createKey, hash);
+  if (sent) {
+    const { pair } = sent.card;
+    // คู่ที่ใช้อยู่ตอนนี้ ซึ่งอาจเป็นใบที่สร้างแทนใบเดิม
+    const qaCard = withQa && pair ? await readCard(context, projectId, pair.number) : null;
+    return { ...sent, qaCard };
   }
 
   // หลังตรวจคีย์ การส่งซ้ำจึงได้การ์ดเดิมแม้สปรินต์ถูกลบไปแล้ว
   const sprint = sprintId ? await findOpenSprint(context, projectId, sprintId) : null;
+  await requireRoom(context, projectId, withQa ? 2 : 1, limit);
+  const card = await insertCard(context, projectId, { type, title, sprint, createKey, hash });
+  const qaNumber = withQa
+    ? await insertQaCard(context, projectId, { ...card, title }, sprint, {
+        // การส่งซ้ำหาจากคีย์ของงานสร้าง
+        createKey: randomUUID(),
+        hash,
+      })
+    : null;
+  return {
+    result: "created",
+    card: await readCard(context, projectId, card.number),
+    qaCard: qaNumber === null ? null : await readCard(context, projectId, qaNumber),
+  };
+}
+
+type NewQaCard = { buildNumber: number; createKey: string; limit: number };
+
+/** สร้างการ์ด QA ให้งานสร้างที่มีอยู่ ถ้ามีคู่อยู่แล้วได้ใบนั้น */
+export async function addQaCard(
+  context: ActorContext,
+  projectId: string,
+  { buildNumber, createKey, limit }: NewQaCard,
+): Promise<{ result: CreateResult; card: Card }> {
+  await lockProject(context, projectId);
+  const build = await findCard(context, projectId, buildNumber);
+
+  const hash = createHash("sha256")
+    .update(JSON.stringify([context.userId, "add_qa_card", buildNumber]))
+    .digest();
+  const sent = await findSent(context, projectId, createKey, hash);
+  if (sent) return sent;
+  if (build.type === "build" && build.pair) {
+    return { result: "existing", card: await readCard(context, projectId, build.pair.number) };
+  }
+
+  const rejection = checkAddQa(build);
+  if (rejection) throw new CardRejectedError([{ ...rejection, number: build.number }]);
   await requireRoom(context, projectId, 1, limit);
+  const { title } = await readCard(context, projectId, buildNumber);
+  const sprint = build.sprint_id ? await findSprint(context, projectId, build.sprint_id) : null;
+  const number = await insertQaCard(context, projectId, { ...build, title }, sprint, {
+    createKey,
+    hash,
+  });
+  return { result: "created", card: await readCard(context, projectId, number) };
+}
+
+/** การ์ดที่สร้างด้วยคีย์นี้ไปแล้ว ใบที่ลบแล้วตอบว่าไม่พบ ก่อนบอกว่าข้อมูลตรงกันหรือไม่ */
+async function findSent(
+  context: OrgContext,
+  projectId: string,
+  createKey: string,
+  hash: Buffer,
+): Promise<{ result: "existing" | "idempotency_mismatch"; card: Card } | null> {
+  const { rows } = await context.client.query<{ number: number; is_same: boolean }>(
+    `SELECT number, create_hash = $4 AS is_same FROM public.cards
+     WHERE org_id = $1 AND project_id = $2 AND create_key = $3`,
+    [context.orgId, projectId, createKey, hash],
+  );
+  if (!rows[0]) return null;
+  const { number, is_same } = rows[0];
+  return {
+    result: is_same ? "existing" : "idempotency_mismatch",
+    card: await readCard(context, projectId, number),
+  };
+}
+
+type CardRef = { id: string; number: number };
+type SentAs = { createKey: string; hash: Buffer };
+
+/** เพิ่มการ์ด QA ที่สปรินต์เดียวกับงานสร้าง และบันทึกประวัติของทั้งสองใบ */
+async function insertQaCard(
+  context: ActorContext,
+  projectId: string,
+  build: CardRef & { title: string },
+  sprint: Sprint | null,
+  sentAs: SentAs,
+): Promise<number> {
+  const { number } = await insertCard(context, projectId, {
+    type: "qa",
+    title: qaCardTitle(build.title),
+    sprint,
+    checks: build,
+    ...sentAs,
+  });
+  await addEvents(context, projectId, [
+    { cardId: build.id, action: "qa_added", detail: { card: number } },
+  ]);
+  return number;
+}
+
+type CardToInsert = SentAs & {
+  type: CardType;
+  title: string;
+  sprint: Sprint | null;
+  /** งานสร้างที่การ์ด QA ใบนี้ตรวจ */
+  checks?: CardRef;
+};
+
+/** เพิ่มการ์ดท้ายช่องรอทำพร้อมประวัติ */
+async function insertCard(
+  context: ActorContext,
+  projectId: string,
+  { type, title, sprint, checks, createKey, hash }: CardToInsert,
+): Promise<CardRef> {
   const position = (await lastPosition(context, projectId, "todo")) + 1;
-  const { rows } = await client.query<{ id: string; number: number }>(
+  const { rows } = await context.client.query<CardRef>(
     `WITH project AS (
        UPDATE public.projects SET last_card_no = last_card_no + 1
        WHERE org_id = $1 AND id = $2 RETURNING last_card_no
      )
      INSERT INTO public.cards
-       (org_id, project_id, number, type, title, position, create_key, create_hash, sprint_id)
-     SELECT $1, $2, last_card_no, $3, $4, $5, $6, $7, $8 FROM project
+       (org_id, project_id, number, type, title, position, create_key, create_hash, sprint_id,
+        checks_card_id)
+     SELECT $1, $2, last_card_no, $3, $4, $5, $6, $7, $8, $9 FROM project
      RETURNING id, number`,
-    [orgId, projectId, type, title, position, createKey, fingerprint, sprintId],
+    [
+      context.orgId,
+      projectId,
+      type,
+      title,
+      position,
+      createKey,
+      hash,
+      sprint?.id ?? null,
+      checks?.id ?? null,
+    ],
   );
   if (!rows[0]) throw new Error("เพิ่มการ์ดแล้วไม่ได้แถวกลับมา");
-  const { id, number } = rows[0];
   await addEvents(context, projectId, [
     {
-      cardId: id,
+      cardId: rows[0].id,
       action: "card_created",
       detail: {
         type,
         title,
         ...(sprint && { sprint: { sprint_id: sprint.id, name: sprint.name } }),
+        ...(checks && { checks: checks.number }),
       },
     },
   ]);
-  return { result: "created", card: await readCard(context, projectId, number) };
+  return rows[0];
 }
 
 export async function readCard(

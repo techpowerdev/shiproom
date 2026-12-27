@@ -136,6 +136,7 @@ test("แก้ชื่อและรายละเอียด การข�
     title: "ใหม่",
     status: "todo",
     assignee_id: null,
+    pair: null,
     detail: "ก\n\nข <b>",
     version: 2,
     sprint: null,
@@ -360,11 +361,12 @@ test("การ์ดที่เสร็จแล้วแก้งานย�
 test("ย้ายผิดกติกาได้ 422 พร้อมเหตุผล และการ์ดอยู่ที่เดิม (AC-9)", async () => {
   await seed(1);
   await seed(1, { type: "general" });
-  await seed(1, { type: "qa" });
+  await seed(1);
+  await act("add_qa_card", { card: 3 });
   const cases: [number, string, Record<string, unknown>][] = [
     [1, "done", { reason: "build_needs_review", rule: "BR-04", card: "CAFE-1" }],
     [2, "review", { reason: "general_has_no_review", card: "CAFE-2" }],
-    [3, "in_progress", { reason: "qa_not_supported", card: "CAFE-3" }],
+    [4, "in_progress", { reason: "qa_not_ready", card: "CAFE-4" }],
   ];
   await expectUnchanged(async () => {
     for (const [number, status, detail] of cases) {
@@ -768,7 +770,7 @@ test("BR-08 บันทึกประวัติไม่ได้แล้�
   }
 });
 
-/** ทุกคำสั่งที่รับเลขการ์ดหรืองานย่อย */
+/** คำสั่งที่รับเลขการ์ดหรืองานย่อย ส่วน add_qa_card อยู่ใน qa-pairs.test.ts */
 const commandsOn = (card: number, subtask: string): [string, Record<string, unknown>][] => [
   ["update_card", { card, version: 1, title: "ยึด", detail: "" }],
   ["move_cards", { cards: [card], status: "in_progress" }],

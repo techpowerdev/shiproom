@@ -388,6 +388,7 @@ export function CardPanel(props: CardPanelProps) {
         <CardHistory
           orgId={orgId}
           projectId={project.id}
+          projectKey={project.key}
           number={number}
           timeZone={timeZone}
           cards={cards}

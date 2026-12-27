@@ -135,7 +135,7 @@ test("การ์ดอยู่ถูกช่อง เรียงลำด�
     { title: "งานที่สอง", type: "general" },
     { title: "กำลังทำอยู่", status: "in_progress" },
     { title: "รอตรวจอยู่", status: "review" },
-    { title: "ตรวจงาน", status: "done", type: "qa" },
+    { title: "ตรวจงาน", status: "done", type: "qa", checks: 4 },
   ]);
   await page.goto(page.url().replace("CAFE", "cafe"));
   await expect(column(page, "รอทำ").getByRole("listitem")).toHaveText([
