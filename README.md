@@ -16,10 +16,10 @@
 
 ## เริ่มใช้งาน
 
-ต้องมี Node ตาม `.nvmrc` และ Postgres 16 ขึ้นไปในเครื่อง ถ้าใช้ Docker:
+ต้องมี Node ตาม `.nvmrc` และ Postgres 18 ในเครื่อง ถ้าใช้ Docker:
 
 ```bash
-docker run -d --name shiproom-db -e POSTGRES_PASSWORD=test -p 5432:5432 postgres:17
+docker run -d --name shiproom-db -e POSTGRES_PASSWORD=test -p 5432:5432 postgres:18
 ```
 
 แล้วรัน

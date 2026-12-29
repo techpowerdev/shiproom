@@ -16,7 +16,9 @@ export async function withScratchDatabase<T>(work: (target: Database) => Promise
   const password = randomBytes(24).toString("hex");
   const name = `shiproom-scratch-${randomBytes(6).toString("hex")}`;
   // ลบด้วยชื่อ เพราะอาจถูกสั่งหยุดก่อนรู้ว่า container เปิดเสร็จ
-  const remove = onExit(() => spawnSync("docker", ["rm", "--force", name], { stdio: "ignore" }));
+  const remove = onExit(() =>
+    spawnSync("docker", ["rm", "--force", "--volumes", name], { stdio: "ignore" }),
+  );
   try {
     // ไม่เก็บ log และไม่เขียนแถวที่ผิดพลาดลง log เพราะ log ของงานเป็นสาธารณะ
     await run(

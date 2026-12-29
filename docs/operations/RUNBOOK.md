@@ -215,7 +215,7 @@ COMMIT;
 | ยังไม่ได้ตั้ง ... | ใส่ค่าใน environment `backup` ตาม [DEPLOYMENT](DEPLOYMENT.md#ตั้งงานสำรองข้อมูล) |
 | สำรองข้อมูลไม่สำเร็จ (รหัส 28P01) | รหัสของ `shiproom_backup` ผิด |
 | บัญชีสำรองอ่านไม่ครบทุกองค์กร | รัน `ALTER ROLE shiproom_backup BYPASSRLS` ใน SQL Editor ของ Neon |
-| ฐานข้อมูลใหม่กว่าเครื่องมือสำรอง | อัปเดต `POSTGRES_IMAGE` และ `POSTGRES_MAJOR` ใน `src/backup/tools.ts` |
+| ฐานข้อมูลใหม่กว่าเครื่องมือสำรอง | อัปเดต `POSTGRES_IMAGE` และ `POSTGRES_MAJOR` ใน `src/backup/tools.ts` พร้อมรุ่นใน `ci.yml`, `README.md` และ `DEPLOYMENT.md` |
 | ส่งไฟล์ขึ้นที่เก็บไม่สำเร็จ | ตรวจ endpoint ชื่อ bucket และรหัสของ R2 |
 | ไม่มีรอบใหม่เลย | กด Enable workflow ถ้า GitHub ปิดไว้ แล้วกด Run workflow |
 

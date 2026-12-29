@@ -46,7 +46,7 @@ Workflow `backup.yml` ของ GitHub Actions รันสคริปต์ใ
 
 ## เครื่องมือ
 
-- `pg_dump` และ `pg_restore` จาก image ทางการของ Postgres ล็อกด้วย digest รุ่นหลักต้องไม่ต่ำกว่าต้นทาง ตอนนี้ใช้ 17 ตาม CI และตรวจรุ่นของ Neon จริงตอนตั้งค่า
+- `pg_dump` และ `pg_restore` จาก image ทางการของ Postgres ล็อกด้วย digest รุ่นหลักต้องไม่ต่ำกว่าต้นทาง ตอนนี้ใช้ 18 ตาม Neon จริงและ CI
 - `age` จาก release ทางการ ล็อกรุ่นและตรวจ checksum ส่วนการส่งใช้ AWS CLI ที่มีในเครื่องของ GitHub จึงไม่เพิ่ม dependency ใน `package.json`
 - ทั้ง `libpq` ใน image และ `pg` ใช้ใบรับรองรากชุดของ Node ต้องลองกับ Neon จริง
 - เทสต์ใน `tests/backup` ต้องมี Docker, `age` และ `aws` CI รันเสมอ เครื่องที่ไม่มีจะข้ามและพิมพ์บอก
