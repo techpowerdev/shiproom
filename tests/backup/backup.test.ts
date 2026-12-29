@@ -200,6 +200,20 @@ test("AC-5 ฐานข้อมูลชั่วคราวไม่เก็
   });
 }, 60_000);
 
+test("AC-14 ฐานข้อมูลชั่วคราวไม่ทิ้งข้อมูลไว้ใน volume", async () => {
+  const volume = await withScratchDatabase(async ({ client }) => {
+    const ids = execFileSync("docker", ["ps", "-q", "--filter", `publish=${client.port}`]);
+    const format = ["--format", "{{range .Mounts}}{{.Name}}{{end}}"];
+    return execFileSync("docker", ["inspect", ...format, ids.toString().trim()])
+      .toString()
+      .trim();
+  });
+  expect(volume).not.toBe("");
+  expect(execFileSync("docker", ["volume", "ls", "-q"]).toString().split("\n")).not.toContain(
+    volume,
+  );
+}, 60_000);
+
 test("AC-5 AC-10 ต่อฐานข้อมูลไม่ได้แล้วไม่บอกที่อยู่หรือรหัส", async () => {
   const url = "postgres://shiproom_backup:hunter2@127.0.0.1:1/secret_db";
   const { code, output } = await startCli("create-cli.ts", [], {
