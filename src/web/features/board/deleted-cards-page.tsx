@@ -15,6 +15,7 @@ import {
   STATUS_NAMES,
   TYPE_NAMES,
 } from "./api.ts";
+import { placeName } from "./place-select.tsx";
 import "./board.css";
 
 type DeletedList = { cards: DeletedCard[]; next_cursor: string | null };
@@ -88,8 +89,8 @@ function DeletedCards(props: DeletedCardsProps) {
     setError(undefined);
     try {
       if (!(await isStillSignedInAs(userId))) return location.reload();
-      const { status } = await cardCommands(orgId, project.id).restore(number);
-      setMessage(`กู้คืน ${code} ไปช่อง${STATUS_NAMES[status]}แล้ว`);
+      const { status, sprint } = await cardCommands(orgId, project.id).restore(number);
+      setMessage(`กู้คืน ${code} ไปช่อง${STATUS_NAMES[status]} ใน ${placeName(sprint)} แล้ว`);
       // ปุ่มที่กดกำลังจะหายไปพร้อมแถว
       result.current?.focus();
       await refresh();
@@ -125,7 +126,7 @@ function DeletedCards(props: DeletedCardsProps) {
         <p>ไม่มีการ์ดที่กู้คืนได้</p>
       ) : (
         <ul className="rows">
-          {list.cards.map(({ number, type, title, deleted_at }) => (
+          {list.cards.map(({ number, type, title, deleted_at, sprint }) => (
             <li key={number}>
               <div className="deleted-card">
                 <span className="code">
@@ -134,6 +135,9 @@ function DeletedCards(props: DeletedCardsProps) {
                 <span className={`board-type board-type-${type}`}>{TYPE_NAMES[type]}</span>
                 <p>
                   <bdi>{title}</bdi>
+                </p>
+                <p>
+                  อยู่ใน <bdi>{placeName(sprint)}</bdi>
                 </p>
                 <p>ลบเมื่อ {dayFormat.format(new Date(deleted_at))}</p>
               </div>

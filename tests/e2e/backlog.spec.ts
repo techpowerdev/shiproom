@@ -1,76 +1,36 @@
-import type { Page } from "@playwright/test";
-import { queryE2eDatabase, seedCards } from "../support/e2e-database.ts";
+import { queryE2eDatabase } from "../support/e2e-database.ts";
+import {
+  alert,
+  backlog,
+  bar,
+  changeSprint,
+  createSprint,
+  deleteSprint,
+  dialog,
+  fillSprint,
+  inDialog,
+  manage,
+  openBacklog,
+  pick,
+  place,
+  section,
+  status,
+  titles,
+} from "./backlog-steps.ts";
 import {
   addMember,
   button,
   cardLink,
-  heading,
   inPanel,
   loseNextResponse,
   openCard,
-  openNewBoard,
   orgIdOf,
   panel,
   removeMembers,
   returnToTab,
   titleField,
 } from "./board-steps.ts";
-import { expect, expectUsable, routeOnce, test, type User } from "./fixtures.ts";
-
-type Seed = Parameters<typeof seedCards>[2];
-
-const backlog = (page: Page) => page.locator(".board");
-const status = (page: Page) => backlog(page).getByRole("status");
-const alert = (page: Page) => backlog(page).getByRole("alert");
-const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const titles = (page: Page, name: string) => section(page, name).getByRole("link");
-const dialog = (page: Page) => page.getByRole("dialog");
-const inDialog = (page: Page, name: string) =>
-  dialog(page).getByRole("button", { name, exact: true });
-const bar = (page: Page) => page.getByRole("region", { name: "คำสั่งกับการ์ดที่เลือก" });
-const pick = (page: Page, title: string) =>
-  page.getByRole("checkbox", { name: title, exact: true });
-const place = (page: Page) => panel(page).getByLabel("อยู่ใน");
-
-async function openBacklog(user: User, cards: Seed = []): Promise<void> {
-  const { page } = user;
-  await openNewBoard(user);
-  if (cards.length > 0) await seedCards(orgIdOf(page), "CAFE", cards);
-  await page.getByRole("link", { name: "Backlog", exact: true }).click();
-  await expect(heading(page, "Backlog ร้านกาแฟ")).toBeFocused();
-}
-
-type Fields = { name?: string; goal?: string; start?: string; end?: string };
-
-async function fillSprint(page: Page, { name, goal, start, end }: Fields): Promise<void> {
-  if (name !== undefined) await page.getByLabel("ชื่อสปรินต์").fill(name);
-  if (goal !== undefined) await page.getByLabel("เป้าหมาย").fill(goal);
-  if (start !== undefined) await page.getByLabel("วันเริ่ม").fill(start);
-  if (end !== undefined) await page.getByLabel("วันจบ").fill(end);
-}
-
-async function createSprint(page: Page, fields: Fields = {}): Promise<void> {
-  await button(page, "สร้างสปรินต์").click();
-  await fillSprint(page, fields);
-  await inDialog(page, "สร้างสปรินต์").click();
-  await expect(dialog(page)).toBeHidden();
-  await expect(status(page)).toContainText("สร้าง");
-}
-
-async function manage(page: Page, name: string, action: string): Promise<void> {
-  await button(page, `จัดการ ${name}`).click();
-  await button(page, action).click();
-  await expect(dialog(page)).toBeVisible();
-}
-
-/** สั่งแทนคนอื่น โดยไม่ผ่านหน้าจอนี้ */
-const changeSprint = (page: Page, name: string, change: string) =>
-  queryE2eDatabase(
-    `UPDATE sprints SET ${change}, version = version + 1 WHERE org_id = $1 AND name = $2`,
-    [orgIdOf(page), name],
-  );
-const deleteSprint = (page: Page, name: string) =>
-  queryE2eDatabase("DELETE FROM sprints WHERE org_id = $1 AND name = $2", [orgIdOf(page), name]);
+import { expect, expectUsable, routeOnce, test } from "./fixtures.ts";
 
 test("หน้าว่างบอกให้เพิ่มการ์ด แล้วสร้างสปรินต์ด้วยค่าที่เติมให้และเรียงตามวันเริ่ม (AC-1, AC-2)", async ({
   page,
@@ -238,7 +198,10 @@ test("ลบสปรินต์ที่คนอื่นลบไปแล�
   await expect(dialog(page).getByRole("alert")).toContainText("กำลังรันอยู่ ลบไม่ได้");
   await inDialog(page, "ยกเลิก").click();
   await expect(section(page, "ข")).toContainText("กำลังรัน");
-  await expect(button(page, "จัดการ ข")).toHaveCount(0);
+  await expect(button(page, "เริ่ม ข")).toHaveCount(0);
+  await button(page, "จัดการ ข").click();
+  await expect(button(page, "แก้สปรินต์")).toBeVisible();
+  await expect(button(page, "ลบสปรินต์")).toHaveCount(0);
 });
 
 test("ใบที่เสร็จกดดูทีละ 50 ใบจนครบ และบอกเมื่อยังไม่ได้ค้น (AC-1, AC-20)", async ({ page, user }) => {
@@ -437,21 +400,6 @@ test("ชื่อยาวสุดและไม่มีช่องว่�
   await button(page, name).click();
   await openCard(page, "หนึ่ง");
   await expectUsable(page);
-});
-
-test("ย้ายเข้าสปรินต์จากบอร์ดได้ และแผงการ์ดบอกว่าอยู่ที่ไหน (AC-8, AC-14)", async ({ page, user }) => {
-  await openBacklog(user, [{ title: "หนึ่ง" }, { title: "สอง" }]);
-  await createSprint(page, { name: "รอบแรก" });
-  await page.getByRole("link", { name: "บอร์ด", exact: true }).click();
-  await expect(heading(page, "ร้านกาแฟ")).toBeFocused();
-  await button(page, "เลือก").click();
-  await pick(page, "สอง").check();
-  await button(page, "ย้ายไปที่ การ์ดที่เลือก").click();
-  await expectUsable(page);
-  await button(page, "รอบแรก").click();
-  await expect(status(page)).toHaveText("ย้าย 1 ใบไป รอบแรก แล้ว");
-  await openCard(page, "สอง");
-  await expect(place(page).getByRole("option", { selected: true })).toHaveText("รอบแรก");
 });
 
 test("ชื่อและเป้าหมายที่มี HTML แสดงเป็นข้อความล้วนรวมถึงในประวัติ (AC-21)", async ({ page, user }) => {

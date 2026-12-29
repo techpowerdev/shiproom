@@ -7,7 +7,7 @@ import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
 import { whileLocked } from "../support/locks.ts";
-import { newProject } from "../support/projects.ts";
+import { addCard, newProject, putOnBoard } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
 const { appUrl, migrateUrl } = inject("database");
@@ -796,4 +796,81 @@ test("เอาคนที่เริ่มสปรินต์ออกแ�
     sprint.id,
   ]);
   expect(rows).toEqual([{ status: "running", started_by: null }]);
+});
+
+type Board = {
+  today: string;
+  sprint: (Sprint & { total: number; done: number }) | null;
+  cards: { number: number; status: string }[];
+  done: { total: number; next_cursor: string | null };
+};
+const board = async () => ok<Board>(await read());
+
+test("บอร์ดมีเฉพาะการ์ดของสปรินต์ที่กำลังรัน และนับตรงกับหัวบอร์ด (AC-13, AC-15)", async () => {
+  const sprint = await create({ goal: "ขายได้" });
+  const other = await create({ name: "รอบหน้า" });
+  await seed(3, { sprint: sprint.id });
+  await seed(60, { status: "done", sprint: sprint.id });
+  await seed(2, { sprint: other.id });
+  await seed(2, { status: "done" });
+  await seed(1);
+  // วางไว้แต่ยังไม่เริ่ม บอร์ดจึงยังว่าง
+  expect(await board()).toMatchObject({
+    today,
+    sprint: null,
+    cards: [],
+    done: { total: 0, next_cursor: null },
+  });
+
+  expect((await act("delete_card", { card: 1 })).status).toBe(204);
+  const started = await sprintOf(await start(sprint));
+  const page = await board();
+  expect(page.sprint).toEqual({ ...started, total: 62, done: 60 });
+  expect(page.done.total).toBe(60);
+  expect(page.cards.map(({ number }) => number)).toEqual([
+    2,
+    3,
+    ...Array.from({ length: 50 }, (_, n) => 63 - n),
+  ]);
+  const rest = await ok<{ cards: { number: number }[]; next_cursor: string | null }>(
+    await read(`/cards?status=done&sprint=${sprint.id}&cursor=${page.done.next_cursor}`),
+  );
+  expect(rest.cards.map(({ number }) => number)).toEqual(
+    Array.from({ length: 10 }, (_, n) => 13 - n),
+  );
+  expect(rest.next_cursor).toBeNull();
+});
+
+test("ย้ายการ์ดออกจากสปรินต์ที่รันจนหมด สปรินต์ยังรันอยู่และนับเป็นศูนย์ (AC-13, AC-15)", async () => {
+  const sprint = await create();
+  await seed(1, { sprint: sprint.id });
+  await ok(await start(sprint));
+  await ok(await schedule([1], null));
+  expect(await board()).toMatchObject({
+    sprint: { id: sprint.id, status: "running", total: 0, done: 0 },
+    cards: [],
+  });
+});
+
+test("สองโปรเจกต์ขององค์กรเดียวกันรันพร้อมกัน บอร์ดไม่ปนกัน (AC-13, AC-18)", async () => {
+  const sprint = await create({ name: "ของเรา" });
+  await seed(1, { sprint: sprint.id });
+  await seed(2, { status: "done", sprint: sprint.id });
+  await ok(await start(sprint));
+  const other = await newProject(pool, owner, orgId, "OTHER");
+  await addCard(pool, owner, orgId, other.id, "ของอีกโปรเจกต์");
+  await putOnBoard(db, other.id);
+
+  type Full = Omit<Board, "cards"> & { sprints: { name: string }[]; cards: { title: string }[] };
+  const [ours, theirs] = [
+    await ok<Full>(await read()),
+    await ok<Full>(await read("", { project: other.id })),
+  ];
+  expect(ours).toMatchObject({ sprint: { name: "ของเรา", total: 3, done: 2 }, done: { total: 2 } });
+  expect(ours.sprints.map(({ name }) => name)).toEqual(["ของเรา"]);
+  expect(ours.cards).toHaveLength(3);
+  expect(theirs).toMatchObject({ sprint: { name: "รอบทดสอบ", total: 1, done: 0 } });
+  expect(theirs.sprints.map(({ name }) => name)).toEqual(["รอบทดสอบ"]);
+  expect(theirs.cards.map(({ title }) => title)).toEqual(["ของอีกโปรเจกต์"]);
+  expect(theirs.done.total).toBe(0);
 });

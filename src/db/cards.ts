@@ -101,40 +101,45 @@ type PageRequest = { after: PagePoint | null; limit: number };
 export const toText = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-export type BoardCards = Page<Card> & { doneTotal: number };
+export type BoardCards = Page<Card> & { openTotal: number; doneTotal: number };
 
 /**
- * การ์ดที่ยังไม่เสร็จทุกใบตามลำดับในช่อง ต่อด้วยใบที่เสร็จล่าสุดหน้าแรก
+ * การ์ดของสปรินต์ ที่ยังไม่เสร็จทุกใบตามลำดับในช่อง ต่อด้วยใบที่เสร็จล่าสุดหน้าแรก
  * อ่านในคำสั่งเดียว การ์ดที่ย้ายระหว่างนี้จึงไม่หายหรือโผล่สองช่อง
  */
 export async function readBoardCards(
   { client, orgId }: OrgContext,
   projectId: string,
+  sprintId: string,
   doneLimit: number,
 ): Promise<BoardCards> {
   const { rows } = await client.query<Card & { page_at: string | null; done_total: number }>(
     `SELECT ${CARD}, ${toText("c.done_at")} AS page_at,
        (SELECT count(*)::integer FROM public.cards
-        WHERE org_id = $1 AND project_id = $2 AND done_at IS NOT NULL AND deleted_at IS NULL
+        WHERE org_id = $1 AND project_id = $2 AND sprint_id = $3 AND done_at IS NOT NULL
+          AND deleted_at IS NULL
        ) AS done_total
      FROM (
        SELECT * FROM public.cards
-       WHERE org_id = $1 AND project_id = $2 AND status <> 'done' AND deleted_at IS NULL
+       WHERE org_id = $1 AND project_id = $2 AND sprint_id = $3 AND status <> 'done'
+         AND deleted_at IS NULL
        UNION ALL
        (SELECT * FROM public.cards
-        WHERE org_id = $1 AND project_id = $2 AND done_at IS NOT NULL AND deleted_at IS NULL
-        ORDER BY done_at DESC, number DESC LIMIT $3)
+        WHERE org_id = $1 AND project_id = $2 AND sprint_id = $3 AND done_at IS NOT NULL
+          AND deleted_at IS NULL
+        ORDER BY done_at DESC, number DESC LIMIT $4)
      ) c
      ORDER BY c.done_at DESC NULLS FIRST,
        CASE WHEN c.done_at IS NULL THEN c.position END,
        CASE WHEN c.done_at IS NULL THEN c.number ELSE -c.number END`,
-    [orgId, projectId, doneLimit + 1],
+    [orgId, projectId, sprintId, doneLimit + 1],
   );
   const open = rows.filter(({ page_at }) => page_at === null);
   const page = toPage<Card>(rows.slice(open.length), doneLimit);
   return {
     cards: [...open.map(toCard<Card>), ...page.cards],
     next: page.next,
+    openTotal: open.length,
     doneTotal: rows[0]?.done_total ?? 0,
   };
 }

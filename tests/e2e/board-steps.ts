@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
-import { queryE2eDatabase } from "../support/e2e-database.ts";
+import { queryE2eDatabase, seedRunningSprint } from "../support/e2e-database.ts";
 import { expect, routeOnce, User } from "./fixtures.ts";
 
 export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -18,10 +18,23 @@ export async function newProject(page: Page, name: string, key: string): Promise
   await expect(heading(page, name)).toBeFocused();
 }
 
-export async function openNewBoard(user: User): Promise<void> {
+/** โปรเจกต์ใหม่ที่ยังไม่มีสปรินต์ */
+export async function openNewProject(user: User): Promise<void> {
   await user.signIn();
   await user.createOrg("ทีมแมว");
   await newProject(user.page, "ร้านกาแฟ", "CAFE");
+}
+
+/** ให้โปรเจกต์ที่เปิดบอร์ดอยู่มีสปรินต์ที่รันอยู่ */
+export async function startSprint(page: Page, key: string, name = "รอบทดสอบ"): Promise<void> {
+  await seedRunningSprint(orgIdOf(page), key, name);
+  await page.reload();
+  await expect(heading(page, name)).toBeVisible();
+}
+
+export async function openNewBoard(user: User): Promise<void> {
+  await openNewProject(user);
+  await startSprint(user.page, "CAFE");
 }
 
 export async function addCard(page: Page, title: string): Promise<void> {

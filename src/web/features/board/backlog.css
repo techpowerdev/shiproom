@@ -29,8 +29,18 @@
   margin-left: auto;
 }
 
+.backlog-head > .button {
+  margin: 0 0 0 auto;
+}
+
+.backlog-head > .button + .menu {
+  margin-left: 0;
+}
+
+.backlog-head > .button,
 .backlog-head .menu-button {
   border-color: var(--color-on-brand);
+  background: none;
   color: var(--color-on-brand);
 }
 

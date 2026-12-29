@@ -16,10 +16,12 @@ import { useCardPanelUrl } from "./card-panel-url.ts";
 import { Columns } from "./columns.tsx";
 import { FilterBar } from "./filter-bar.tsx";
 import { useMemberLabels } from "./member-names.ts";
+import { placeName } from "./place-select.tsx";
 import { useRefreshOnReturn } from "./refresh-on-return.ts";
 import { RenameDialog } from "./rename-dialog.tsx";
 import { SelectButton, useSelection } from "./selection.tsx";
 import { SelectionBar } from "./selection-bar.tsx";
+import { SprintHeader } from "./sprint-header.tsx";
 import "./board.css";
 
 /** board เป็น null เมื่อองค์กรนี้ไม่มีโปรเจกต์ที่ใช้รหัสนั้น */
@@ -93,7 +95,7 @@ type BoardViewProps = Board & {
 };
 
 function BoardView(props: BoardViewProps) {
-  const { org, userId, project, members, cards, done, sprints, openCard } = props;
+  const { org, userId, project, members, today, cards, done, sprints, sprint, openCard } = props;
   const { refresh, showMoreDone, onSignedOut } = props;
   const labels = useMemberLabels(org.id, members);
   const panel = useCardPanelUrl(`/o/${org.id}/p/${project.key}`, openCard);
@@ -120,6 +122,8 @@ function BoardView(props: BoardViewProps) {
   });
   const { message, setMessage } = command;
   const loadedDoneCount = countDone(command.cards);
+  // รวมใบที่เพิ่งวางแต่เซิร์ฟเวอร์ยังไม่ตอบ
+  const doneTotal = done.total + loadedDoneCount - countDone(cards);
   const shownCards = filterCards(command.cards, filter, project.key);
   // ใบที่ถูกกรองออกหรือถูกลบไปแล้วต้องไม่โดนสั่งโดยไม่เห็น
   const chosen = shownCards.filter(({ number }) => selected?.has(number));
@@ -147,11 +151,13 @@ function BoardView(props: BoardViewProps) {
             <button type="button" className="button primary" onClick={() => open("add")}>
               เพิ่มการ์ด
             </button>
-            <SelectButton
-              selection={selection}
-              isBusy={command.isBusy}
-              onPress={() => setMessage("")}
-            />
+            {sprint && (
+              <SelectButton
+                selection={selection}
+                isBusy={command.isBusy}
+                onPress={() => setMessage("")}
+              />
+            )}
             {isOwner && (
               <button type="button" className="button" onClick={() => open("rename")}>
                 เปลี่ยนชื่อ
@@ -162,14 +168,23 @@ function BoardView(props: BoardViewProps) {
             </Link>
           </div>
         </div>
-        <FilterBar filter={filter} labels={labels} onChange={setFilter} />
+        {sprint && <SprintHeader sprint={{ ...sprint, done: doneTotal }} today={today} />}
+        {sprint && <FilterBar filter={filter} labels={labels} onChange={setFilter} />}
         <p role="status">{message}</p>
         {command.error && (
           <p role="alert" className="notice board-error">
             {command.error}
           </p>
         )}
-        {isFiltering(filter) && shownCards.length === 0 && (
+        {!sprint && (
+          <div className="notice board-error">
+            <p>ยังไม่มีสปรินต์ที่กำลังรัน การ์ดทั้งหมดอยู่ในหน้า Backlog</p>
+            <Link className="button primary" href={`/o/${org.id}/p/${project.key}/backlog`}>
+              ไปหน้า Backlog
+            </Link>
+          </div>
+        )}
+        {sprint && isFiltering(filter) && shownCards.length === 0 && (
           <div className="notice board-error">
             <p>ไม่พบการ์ดที่ตรงกับที่ค้นหา</p>
             <button type="button" className="button" onClick={() => setFilter(NO_FILTER)}>
@@ -177,26 +192,27 @@ function BoardView(props: BoardViewProps) {
             </button>
           </div>
         )}
-        <Columns
-          projectKey={project.key}
-          cards={shownCards}
-          // รวมใบที่เพิ่งวางแต่เซิร์ฟเวอร์ยังไม่ตอบ
-          done={{ ...done, total: done.total + loadedDoneCount - countDone(cards) }}
-          loadedDoneCount={loadedDoneCount}
-          isFiltered={isFiltering(filter)}
-          selected={selected}
-          onToggle={command.isBusy ? undefined : selection.toggle}
-          canDrag={!selected}
-          onDrop={(card, target) => void command.drop(card, target)}
-          labels={labels}
-          cardHref={panel.cardHref}
-          onOpen={() => {
-            setMessage("");
-            panel.markOpenedHere();
-          }}
-          showMoreDone={showMoreDone}
-        />
-        {selected && (
+        {sprint && (
+          <Columns
+            projectKey={project.key}
+            cards={shownCards}
+            done={{ ...done, total: doneTotal }}
+            loadedDoneCount={loadedDoneCount}
+            isFiltered={isFiltering(filter)}
+            selected={selected}
+            onToggle={command.isBusy ? undefined : selection.toggle}
+            canDrag={!selected}
+            onDrop={(card, target) => void command.drop(card, target)}
+            labels={labels}
+            cardHref={panel.cardHref}
+            onOpen={() => {
+              setMessage("");
+              panel.markOpenedHere();
+            }}
+            showMoreDone={showMoreDone}
+          />
+        )}
+        {sprint && selected && (
           <SelectionBar
             ref={selection.bar}
             count={chosen.length}
@@ -244,7 +260,12 @@ function BoardView(props: BoardViewProps) {
           orgId={org.id}
           userId={userId}
           project={project}
-          onAdded={({ number }) => finish(`เพิ่ม ${project.key}-${number} ในช่องรอทำแล้ว`)}
+          places={sprints}
+          initialPlace={sprint}
+          onPlaceGone={() => void refresh()}
+          onAdded={({ number }, place) =>
+            finish(`เพิ่ม ${project.key}-${number} ใน ${placeName(place)} แล้ว`)
+          }
           onClose={close}
           onDenied={handleDenied}
         />
