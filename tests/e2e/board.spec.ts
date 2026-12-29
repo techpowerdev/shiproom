@@ -12,6 +12,7 @@ import {
   orgIdOf,
   removeMembers,
   returnToTab,
+  startSprint,
   titleField,
 } from "./board-steps.ts";
 import { expect, expectUsable, routeOnce, test, User } from "./fixtures.ts";
@@ -38,7 +39,9 @@ test("เจ้าของสร้างโปรเจกต์แรก แ�
   await button(page, "สร้างโปรเจกต์").click();
   await expect(page).toHaveURL(`${orgUrl}/p/SHOP`);
   await expect(heading(page, "ร้านกาแฟ")).toBeFocused();
-  await expect(page.getByText("ยังไม่มีการ์ด")).toHaveCount(4);
+  await expect(page.getByText("ยังไม่มีสปรินต์ที่กำลังรัน")).toBeVisible();
+  await startSprint(page, "SHOP");
+  await expect(page.getByText("ยังไม่มีการ์ด", { exact: true })).toHaveCount(4);
   await expectUsable(page);
 
   await member.page.reload();
@@ -188,7 +191,7 @@ test("เพิ่มการ์ดด้วยคีย์บอร์ด ต�
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
     await expect(add).toBeFocused();
-    await expect(page.getByRole("status")).toHaveText(`เพิ่ม CAFE-${index + 1} ในช่องรอทำแล้ว`);
+    await expect(page.getByRole("status")).toHaveText(`เพิ่ม CAFE-${index + 1} ใน รอบทดสอบ แล้ว`);
   }
   await expect(column(page, "รอทำ").getByRole("listitem")).toHaveText([
     "CAFE-1 งานสร้างทำเมนู",
@@ -282,6 +285,7 @@ test("ชื่อที่มี HTML แสดงเป็นข้อคว�
   await user.signIn();
   await user.createOrg("ทีมแมว");
   await newProject(page, html, "CAFE");
+  await startSprint(page, "CAFE");
   await addCard(page, html);
   await expect(column(page, "รอทำ").getByText(html)).toBeVisible();
   await button(page, "เลือก").click();
@@ -326,6 +330,7 @@ test("สลับโปรเจกต์ขณะที่ตัวแรก�
   await openNewBoard(user);
   await addCard(page, "งานร้านกาแฟ");
   await newProject(page, "คลินิก", "CLINIC");
+  await startSprint(page, "CLINIC");
   await addCard(page, "งานคลินิก");
   const switchTo = async (name: string) => {
     await page.getByRole("button", { name: /สลับโปรเจกต์/ }).click();

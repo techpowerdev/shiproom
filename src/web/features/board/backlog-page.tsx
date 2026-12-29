@@ -29,6 +29,7 @@ import {
   sprintCommands,
 } from "./sprint-api.ts";
 import { SprintDialog } from "./sprint-dialog.tsx";
+import { StartSprintDialog } from "./start-sprint-dialog.tsx";
 import "./board.css";
 import "./backlog.css";
 
@@ -96,7 +97,8 @@ type BacklogViewProps = {
   showDonePages: (section: SectionKey, pages: number) => Promise<void>;
   onSignedOut: () => void;
 };
-type OpenDialog = { kind: "add" | "create" } | { kind: "edit" | "delete"; sprint: Sprint };
+type OpenDialog =
+  { kind: "add" | "create" } | { kind: "start" | "edit" | "delete"; sprint: Sprint };
 
 const sectionOf = (number: number | string | undefined, cards: BacklogCard[]): BacklogCard[] => {
   const found = cards.find((card) => String(card.number) === String(number));
@@ -115,13 +117,13 @@ function BacklogView(props: BacklogViewProps) {
   const selection = useSelection();
   const { selected } = selection;
   const result = useRef<HTMLParagraphElement>(null);
-  const isDeleted = useRef(false);
+  const isOpenerGone = useRef(false);
   useRefreshOnReturn(refresh);
 
-  // ปุ่มที่เปิดกล่องหายไปพร้อมสปรินต์ และรับ focus แทนได้หลังกล่องถูกถอดออกแล้วเท่านั้น
+  // ปุ่มที่เปิดกล่องหายไปหลังลบหรือเริ่ม และรับ focus แทนได้หลังกล่องถูกถอดออกแล้วเท่านั้น
   useEffect(() => {
-    if (dialog || !isDeleted.current) return;
-    isDeleted.current = false;
+    if (dialog || !isOpenerGone.current) return;
+    isOpenerGone.current = false;
     result.current?.focus();
   }, [dialog]);
 
@@ -198,7 +200,7 @@ function BacklogView(props: BacklogViewProps) {
       // มีคนลบไปก่อน ได้ผลเดียวกับที่ตั้งใจ
       if (readFailure(failure).reason !== "sprint_not_found") throw failure;
     }
-    isDeleted.current = true;
+    isOpenerGone.current = true;
     finish(`ลบ ${sprint.name} แล้ว`);
   };
 
@@ -268,6 +270,7 @@ function BacklogView(props: BacklogViewProps) {
               setMessage("");
               panel.markOpenedHere();
             }}
+            onStart={() => sprint && open({ kind: "start", sprint })}
             onEdit={() => sprint && open({ kind: "edit", sprint })}
             onDelete={() => sprint && open({ kind: "delete", sprint })}
           />
@@ -346,6 +349,27 @@ function BacklogView(props: BacklogViewProps) {
           onDenied={handleDenied}
         />
       )}
+      {dialog?.kind === "start" && (
+        <StartSprintDialog
+          orgId={org.id}
+          userId={userId}
+          projectId={project.id}
+          today={today}
+          sprint={dialog.sprint}
+          cardCount={countCards(sections.find(({ key }) => key === dialog.sprint.id))}
+          running={sprints.find(({ status }) => status === "running")}
+          onStarted={({ name }) => {
+            isOpenerGone.current = true;
+            finish(`เริ่ม ${name} แล้ว`);
+          }}
+          onClose={(isOutdated, settled) => {
+            if (settled === undefined) return close(isOutdated);
+            isOpenerGone.current = true;
+            finish(settled);
+          }}
+          onDenied={handleDenied}
+        />
+      )}
       {dialog?.kind === "delete" && (
         <ConfirmDialog
           title={
@@ -367,7 +391,11 @@ function BacklogView(props: BacklogViewProps) {
   );
 }
 
-function describeCards(section: { openCount: number; doneTotal: number } | undefined): string {
-  const count = section ? section.openCount + section.doneTotal : 0;
+type Counts = { openCount: number; doneTotal: number } | undefined;
+
+const countCards = (section: Counts) => (section ? section.openCount + section.doneTotal : 0);
+
+function describeCards(section: Counts): string {
+  const count = countCards(section);
   return count > 0 ? `การ์ด ${count} ใบจะกลับไป Backlog ไม่ถูกลบ` : "ไม่มีการ์ดในสปรินต์นี้";
 }

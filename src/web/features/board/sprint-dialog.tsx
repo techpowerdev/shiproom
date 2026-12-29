@@ -3,8 +3,6 @@ import {
   addDays,
   countDays,
   DEFAULT_SPRINT_DAYS,
-  isSprintPeriod,
-  MAX_SPRINT_DAYS,
   parseSprintDate,
   parseSprintGoal,
   parseSprintName,
@@ -15,7 +13,7 @@ import { Dialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/text-field.tsx";
 import { readDenied, readFailure } from "./api.ts";
 import { readFailedSprint, type Sprint, type SprintFields, sprintCommands } from "./sprint-api.ts";
-import { formatPeriod } from "./sprint-dates.ts";
+import { describeLength, findPeriodErrors, formatPeriod, isKnownPeriod } from "./sprint-dates.ts";
 
 const FIELDS = ["name", "goal", "starts_on", "ends_on"] as const;
 type Errors = Partial<Record<keyof SprintFields, string>>;
@@ -70,6 +68,7 @@ export function SprintDialog(props: SprintDialogProps) {
   const form = useRef<HTMLFormElement>(null);
   const conflict = useRef<HTMLDivElement>(null);
   const label = initial ? "บันทึก" : "สร้างสปรินต์";
+  const isStarted = (latest ?? initial)?.status === "running";
 
   // กล่องเทียบค่ามาแทนปุ่มบันทึกที่เพิ่งกด
   useEffect(() => {
@@ -110,7 +109,12 @@ export function SprintDialog(props: SprintDialogProps) {
       setIsOutdated(true);
       const { reason } = readFailure(failure);
       const other = readFailedSprint(failure);
-      if (reason === "stale" && other) return setLatest(other);
+      if (reason === "stale" && other) {
+        // เริ่มแล้ววันเริ่มเปลี่ยนไม่ได้ บันทึกทับจึงใช้วันเริ่มจริง
+        if (other.status === "running") setFields({ ...fields, starts_on: other.starts_on });
+        return setLatest(other);
+      }
+      if (reason === "ends_before_today") return reject({ ends_on: describeError(failure) });
       if (reason === "idempotency_mismatch" && other) return setCreatedBefore(other);
       setError(
         reason === "sprint_not_found"
@@ -159,7 +163,8 @@ export function SprintDialog(props: SprintDialogProps) {
         <TextField
           {...fieldProps("starts_on")}
           type="date"
-          label="วันเริ่ม"
+          label={isStarted ? "วันเริ่ม (เริ่มแล้ว เปลี่ยนไม่ได้)" : "วันเริ่ม"}
+          readOnly={isSaving || isStarted}
           onChange={(event) => changeStart(event.target.value)}
         />
         <TextField
@@ -241,21 +246,5 @@ function findErrors({ name, goal, starts_on, ends_on }: SprintFields): Errors {
   if (parseSprintGoal(goal) === null) {
     errors.goal = "เป้าหมายต้องไม่เกิน 200 ตัวอักษร และไม่มีอักขระพิเศษ";
   }
-  if (!parseSprintDate(starts_on)) errors.starts_on = "ใส่วันเริ่มที่มีจริง";
-  if (!parseSprintDate(ends_on)) errors.ends_on = "ใส่วันจบที่มีจริง";
-  if (errors.starts_on || errors.ends_on || isSprintPeriod(starts_on, ends_on)) return errors;
-  errors.ends_on =
-    ends_on < starts_on
-      ? "วันจบต้องไม่ก่อนวันเริ่ม"
-      : `สปรินต์ยาวได้ไม่เกิน ${MAX_SPRINT_DAYS} วัน เลือกวันจบให้เร็วขึ้น`;
-  return errors;
+  return { ...errors, ...findPeriodErrors({ starts_on, ends_on }) };
 }
-
-const isKnownPeriod = ({ starts_on, ends_on }: SprintFields) =>
-  Boolean(parseSprintDate(starts_on) && parseSprintDate(ends_on)) &&
-  isSprintPeriod(starts_on, ends_on);
-
-const describeLength = (fields: SprintFields) =>
-  isKnownPeriod(fields)
-    ? `รวม ${countDays(fields.starts_on, fields.ends_on)} วัน นับทั้งวันเริ่มและวันจบ`
-    : `ยาวได้ 1–${MAX_SPRINT_DAYS} วัน นับทั้งวันเริ่มและวันจบ`;

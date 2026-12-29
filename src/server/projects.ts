@@ -3,7 +3,7 @@ import type pg from "pg";
 import { readBoardCards } from "../db/cards.ts";
 import { listMembers } from "../db/invites.ts";
 import { createProject, getProject, renameProject } from "../db/projects.ts";
-import { listOpenSprints } from "../db/sprints.ts";
+import { findSprint, listOpenSprints, readToday } from "../db/sprints.ts";
 import { withOrg } from "../db/with-org.ts";
 import { MAX_PROJECTS_PER_ORG, parseProjectKey, parseProjectName } from "../domain/projects.ts";
 import { agentRoutes } from "./agents.ts";
@@ -60,13 +60,30 @@ export function projectRoutes({ pool }: { pool: pg.Pool }) {
     const { hash, user } = c.get("session");
     const board = await withOrg(pool, c.req.param("org"), user.id, async (context) => {
       const project = await getProject(context, requireProjectId(c.req.param("project")));
-      const { cards, next, doneTotal } = await readBoardCards(context, project.id, CARDS_PER_PAGE);
       // บอร์ดใช้แค่ชื่อ จึงไม่ส่งอีเมลและบทบาทไปด้วย
       const members = await listMembers({ ...context, hash });
-      return {
+      const sprints = await listOpenSprints(context, project.id);
+      const page = {
         project,
         members: members.map(({ id, name }) => ({ id, name })),
-        sprints: await listOpenSprints(context, project.id),
+        today: await readToday(context),
+        sprints,
+      };
+      const running = sprints.find(({ status }) => status === "running");
+      if (!running) {
+        return { ...page, sprint: null, cards: [], done: { total: 0, next_cursor: null } };
+      }
+      const sprint = await findSprint(context, project.id, running.id);
+      const { cards, next, openTotal, doneTotal } = await readBoardCards(
+        context,
+        project.id,
+        running.id,
+        CARDS_PER_PAGE,
+      );
+      return {
+        ...page,
+        // นับจากการอ่านครั้งเดียวกับการ์ด ตัวเลขบนหัวบอร์ดจึงตรงกับในช่อง
+        sprint: { ...sprint, total: openTotal + doneTotal, done: doneTotal },
         cards,
         done: { total: doneTotal, next_cursor: writeCursor(next) },
       };

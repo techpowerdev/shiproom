@@ -5,7 +5,7 @@ import { createPool } from "../../src/db/pool.ts";
 import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
-import { addCard, newProject } from "../support/projects.ts";
+import { addCard, newProject, putOnBoard } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
 const { appUrl, migrateUrl } = inject("database");
@@ -52,8 +52,10 @@ const projectOf = async (response: Response) =>
 const cardOf = async (response: Response) => (await json<{ card: Card }>(response)).card;
 const listProjects = async (from: Browser) =>
   (await json<{ projects: Project[] }>(await from.request(`/api/v1/orgs/${orgId}`))).projects;
-const cardsOf = async (id: string) =>
-  (await json<{ cards: Card[] }>(await board(asOwner, id))).cards;
+const cardsOf = async (id: string) => {
+  await putOnBoard(db, id);
+  return (await json<{ cards: Card[] }>(await board(asOwner, id))).cards;
+};
 
 test("เจ้าของสร้างโปรเจกต์แล้วสมาชิกเห็น เรียงตามชื่อแล้วรหัส (AC-1)", async () => {
   const response = await create(asOwner, " ร้านกาแฟ ", "cafe");
@@ -67,7 +69,9 @@ test("เจ้าของสร้างโปรเจกต์แล้ว�
     project,
     // ชื่อกับ id เท่านั้น ไม่มีอีเมลหรือบทบาท
     members: [owner, member].map(({ id }) => ({ id, name: "ทดสอบ" })),
+    today: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
     sprints: [],
+    sprint: null,
     cards: [],
     done: { total: 0, next_cursor: null },
   });
@@ -289,10 +293,13 @@ test("โปรเจกต์ขององค์กรอื่น ที่�
     expect((await post(asOwner, `${path}/create_card`, body, headers)).status).toBe(404);
   }
   const asStranger = new Browser(app, ORIGIN).as(stranger);
+  await putOnBoard(db, theirs.id);
   expect(await json(await board(asStranger, theirs.id, otherOrg))).toEqual({
     project: theirs,
     members: [{ id: stranger.id, name: "ทดสอบ" }],
-    sprints: [],
+    today: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+    sprints: [{ id: expect.any(String), name: "รอบทดสอบ", status: "running" }],
+    sprint: expect.objectContaining({ name: "รอบทดสอบ", total: 1, done: 0 }),
     cards: [expect.objectContaining({ number: 1 })],
     done: { total: 0, next_cursor: null },
   });

@@ -13,6 +13,15 @@ export type Card = {
 };
 /** ที่อยู่ของการ์ด */
 export type SprintRef = { id: string; name: string; status: SprintStatus };
+export type Sprint = SprintRef & {
+  goal: string;
+  /** YYYY-MM-DD */
+  starts_on: string;
+  ends_on: string;
+  version: number;
+};
+/** สปรินต์ที่กำลังรัน พร้อมจำนวนการ์ดทั้งหมดและที่เสร็จ */
+export type RunningSprint = Sprint & { total: number; done: number };
 export type Subtask = { id: string; title: string; done: boolean };
 export type FullCard = Omit<Card, "subtasks"> & {
   detail: string;
@@ -21,13 +30,17 @@ export type FullCard = Omit<Card, "subtasks"> & {
   /** null คือ Backlog */
   sprint: SprintRef | null;
 };
-export type DeletedCard = Card & { deleted_at: string };
+export type DeletedCard = Card & { deleted_at: string; sprint: SprintRef | null };
 export type BoardMember = { id: string; name: string };
 export type Board = {
   project: Project;
   members: BoardMember[];
+  /** วันนี้ตามเขตเวลาขององค์กร */
+  today: string;
   /** สปรินต์ที่ยังไม่จบ */
   sprints: SprintRef[];
+  /** สปรินต์ที่กำลังรัน ถ้าไม่มี บอร์ดไม่มีการ์ด */
+  sprint: RunningSprint | null;
   cards: Card[];
   /** จำนวนทั้งหมดในช่องเสร็จ และจุดอ่านหน้าถัดไปถ้ายังแสดงไม่ครบ */
   done: { total: number; next_cursor: string | null };
@@ -57,10 +70,11 @@ export async function getBoard(
   donePages: number,
 ): Promise<Board> {
   const board = await send<Board>(projectPath(orgId, projectId));
+  if (!board.sprint) return board;
   const more = await readPages<Card>(
     orgId,
     projectId,
-    "status=done",
+    `status=done&sprint=${encodeURIComponent(board.sprint.id)}`,
     donePages - 1,
     board.done.next_cursor,
   );
@@ -153,7 +167,8 @@ export function cardCommands(orgId: string, projectId: string) {
     schedule: async (cards: number[], sprint: string | null) =>
       (await act<{ cards: Card[] }>("schedule_cards", { cards, sprint })).cards,
     remove: (card: number) => act<null>("delete_card", { card }),
-    restore: async (card: number) => (await act<{ card: Card }>("restore_card", { card })).card,
+    restore: async (card: number) =>
+      (await act<{ card: Card & Pick<DeletedCard, "sprint"> }>("restore_card", { card })).card,
     addSubtasks: (card: number, titles: string[], key: string) =>
       actOnOne("add_subtasks", { card, titles }, { "Idempotency-Key": key }),
     tickSubtask: (card: number, subtask: string, done: boolean) =>

@@ -97,6 +97,71 @@ main:has(> .board) > .notice {
   color: var(--color-brand);
 }
 
+.sprint-header {
+  margin-top: 12px;
+}
+
+.sprint-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.sprint-title h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 20px;
+}
+
+.sprint-header p {
+  margin: 0;
+}
+
+.pace-bar {
+  position: relative;
+  height: 12px;
+  margin: 12px 0 8px;
+  border: 1px solid var(--color-on-brand);
+  border-radius: 6px;
+  background: var(--color-brand-deep);
+}
+
+.pace-done {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--color-on-brand);
+}
+
+/* เส้นของวันนี้ ขอบเข้มทำให้เห็นได้ทั้งบนส่วนขาวและน้ำเงิน */
+.pace-today {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 6px;
+  margin-left: -3px;
+  border: 1px solid var(--color-on-primary);
+  border-radius: 3px;
+  background: var(--color-primary);
+}
+
+.pace-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-behind,
+.pace-overdue {
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+
 .board-jumps {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

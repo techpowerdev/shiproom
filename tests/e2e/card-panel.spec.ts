@@ -399,9 +399,10 @@ test("ลบการ์ดแล้วหายจากบอร์ด กู�
   await page.getByRole("link", { name: "การ์ดที่ลบ" }).click();
   await expect(heading(page, "การ์ดที่ลบ")).toBeFocused();
   await expect(page.getByRole("main").getByRole("listitem")).toContainText("ทำเมนู");
+  await expect(page.getByRole("main").getByRole("listitem")).toContainText("อยู่ใน รอบทดสอบ");
   await expectUsable(page);
   await button(page, "กู้คืน CAFE-1").click();
-  await expect(page.getByRole("status")).toHaveText("กู้คืน CAFE-1 ไปช่องรอทำแล้ว");
+  await expect(page.getByRole("status")).toHaveText("กู้คืน CAFE-1 ไปช่องรอทำ ใน รอบทดสอบ แล้ว");
   await expect(page.getByRole("status")).toBeFocused();
   await expect(page.getByText("ไม่มีการ์ดที่กู้คืนได้")).toBeVisible();
   await expectUsable(page);

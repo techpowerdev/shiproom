@@ -26,6 +26,7 @@ type BacklogSectionProps = {
   onToggle: ((number: number) => void) | undefined;
   cardHref: (number: number) => string;
   onOpen: () => void;
+  onStart: () => void;
   onEdit: () => void;
   onDelete: () => void;
 };
@@ -33,7 +34,7 @@ type BacklogSectionProps = {
 /** สปรินต์หนึ่งอันหรือ Backlog พร้อมการ์ดข้างใน */
 export function BacklogSection(props: BacklogSectionProps) {
   const { sectionKey, today, sprint, openCards, doneCards, done, isFiltered } = props;
-  const { isDoneOpen, onToggleDone, showMoreDone, onEdit, onDelete } = props;
+  const { isDoneOpen, onToggleDone, showMoreDone, onStart, onEdit, onDelete } = props;
   const [isLoading, setIsLoading] = useState(false);
   const headingId = `section-${sectionKey}`;
 
@@ -54,6 +55,16 @@ export function BacklogSection(props: BacklogSectionProps) {
         {sprint?.status === "running" && <span className="backlog-running">กำลังรัน</span>}
         {sprint && <span>{formatPeriod(sprint.starts_on, sprint.ends_on, today)}</span>}
         {sprint?.status === "planned" && (
+          <button
+            type="button"
+            className="button"
+            aria-label={`เริ่ม ${sprint.name}`}
+            onClick={onStart}
+          >
+            เริ่ม
+          </button>
+        )}
+        {sprint && (
           <Menu name={`จัดการ ${sprint.name}`} label="จัดการ" className="move-menu" hasActions>
             <ul>
               <li>
@@ -61,11 +72,13 @@ export function BacklogSection(props: BacklogSectionProps) {
                   แก้สปรินต์
                 </button>
               </li>
-              <li>
-                <button type="button" onClick={onDelete}>
-                  ลบสปรินต์
-                </button>
-              </li>
+              {sprint.status === "planned" && (
+                <li>
+                  <button type="button" onClick={onDelete}>
+                    ลบสปรินต์
+                  </button>
+                </li>
+              )}
             </ul>
           </Menu>
         )}

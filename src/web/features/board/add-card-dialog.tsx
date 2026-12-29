@@ -28,10 +28,12 @@ type AddCardDialogProps = {
   orgId: string;
   userId: string;
   project: Project;
-  /** สปรินต์ที่เลือกได้ ไม่ใส่คือเพิ่มเข้า Backlog เสมอ */
-  places?: SprintRef[];
+  /** สปรินต์ที่เลือกได้ */
+  places: SprintRef[];
+  /** ที่ที่เลือกไว้ให้ตอนเปิด ไม่ใส่คือ Backlog */
+  initialPlace?: SprintRef | null;
   /** สปรินต์ที่เลือกไว้ถูกลบไปแล้ว */
-  onPlaceGone?: () => void;
+  onPlaceGone: () => void;
   onAdded: (card: Card, place: SprintRef | null) => void;
   /** ปิดโดยไม่ได้เพิ่ม หรือไม่รู้ผล */
   onClose: (isUnsure: boolean) => void;
@@ -45,7 +47,7 @@ export function AddCardDialog(props: AddCardDialogProps) {
   const createKey = useRef(crypto.randomUUID());
   const [title, setTitle] = useState("");
   const [type, setType] = useState<CreatableCardType>("build");
-  const [place, setPlace] = useState<SprintRef | null>(null);
+  const [place, setPlace] = useState<SprintRef | null>(props.initialPlace ?? null);
   const [titleError, setTitleError] = useState<string>();
   const [error, setError] = useState<string>();
   const [addedBefore, setAddedBefore] = useState<Pick<Card, "number" | "title">>();
@@ -71,7 +73,7 @@ export function AddCardDialog(props: AddCardDialogProps) {
       const fields = { title: validTitle, type, sprint: place?.id ?? null };
       const card = await createCard(orgId, project.id, fields, createKey.current);
       // คนอื่นอาจเพิ่งเปลี่ยนชื่อสปรินต์
-      onAdded(card, places?.find(({ id }) => id === place?.id) ?? place);
+      onAdded(card, places.find(({ id }) => id === place?.id) ?? place);
     } catch (failure) {
       setIsSaving(false);
       const { field, reason, card } = readFailure(failure);
@@ -81,7 +83,7 @@ export function AddCardDialog(props: AddCardDialogProps) {
       }
       if (reason === "sprint_not_found") {
         setPlace(null);
-        onPlaceGone?.();
+        onPlaceGone();
         return setError("สปรินต์ที่เลือกถูกลบไปแล้ว จึงเปลี่ยนเป็น Backlog เลือกใหม่ได้ก่อนกดเพิ่ม");
       }
       const denied = readDenied(failure);
@@ -125,16 +127,14 @@ export function AddCardDialog(props: AddCardDialogProps) {
             </label>
           ))}
         </fieldset>
-        {places && (
-          <PlaceSelect
-            id="card-place-new"
-            label="เพิ่มเข้า"
-            value={place}
-            places={places}
-            isDisabled={isSaving}
-            onChange={setPlace}
-          />
-        )}
+        <PlaceSelect
+          id="card-place-new"
+          label="เพิ่มเข้า"
+          value={place}
+          places={places}
+          isDisabled={isSaving}
+          onChange={setPlace}
+        />
         {error && (
           <p role="alert" className="error">
             {error}

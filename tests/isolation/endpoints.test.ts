@@ -7,7 +7,7 @@ import { newAgent } from "../support/agents.ts";
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
 import { findOrgLeaks, listEndpoints, takesOrg } from "../support/org-leaks.ts";
-import { addCard, newProject } from "../support/projects.ts";
+import { addCard, newProject, putOnBoard } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
 const { appUrl, migrateUrl } = inject("database");
@@ -45,6 +45,8 @@ test("สมาชิกของ A เข้าถึงองค์กร B �
   const invite = await newInvite(pool, userB, orgB, "waiting-for-b@example.com");
   const project = await newProject(pool, userB, orgB, "BBB");
   await addCard(pool, userB, orgB, project.id);
+  // การอ่านบอร์ดต้องไปถึงส่วนที่อ่านสปรินต์และการ์ด
+  await putOnBoard(owner, project.id);
   const agent = await newAgent(pool, userB, orgB, project.id);
   const ids = {
     user: member.id,

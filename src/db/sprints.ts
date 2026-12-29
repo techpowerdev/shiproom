@@ -72,3 +72,14 @@ export async function listOpenSprints(
   );
   return rows;
 }
+
+/** วันนี้ตามเขตเวลาขององค์กร คำสั่งต้องอ่านหลังได้ล็อก ที่รอข้ามเที่ยงคืนจึงได้วันใหม่ */
+export async function readToday({ client, orgId }: OrgContext): Promise<string> {
+  const { rows } = await client.query<{ today: string }>(
+    `SELECT (statement_timestamp() AT TIME ZONE time_zone)::date::text AS today
+     FROM public.organizations WHERE id = $1`,
+    [orgId],
+  );
+  if (!rows[0]) throw new Error("อ่านเขตเวลาขององค์กรไม่ได้");
+  return rows[0].today;
+}

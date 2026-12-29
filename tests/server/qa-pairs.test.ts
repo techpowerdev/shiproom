@@ -7,7 +7,7 @@ import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
 import { whileLocked } from "../support/locks.ts";
-import { newProject } from "../support/projects.ts";
+import { newProject, putOnBoard } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
 const { appUrl, migrateUrl } = inject("database");
@@ -82,7 +82,10 @@ const reasonsOf = async (sent: Promise<Response>, status = 422) =>
   (await problemOf(sent, status)).details.map(({ reason }) => reason);
 
 const getCard = async (number: number) => (await read<{ card: Card }>(`/cards/${number}`)).card;
-const boardCards = async () => (await read<{ cards: Card[] }>()).cards;
+const boardCards = async () => {
+  await putOnBoard(db, projectId);
+  return (await read<{ cards: Card[] }>()).cards;
+};
 const column = async (status: string) =>
   (await boardCards()).filter((card) => card.status === status).map(({ number }) => number);
 /** สิ่งที่หน้าประวัติได้ จากเก่าไปใหม่ */

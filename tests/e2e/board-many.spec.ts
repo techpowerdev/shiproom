@@ -155,16 +155,18 @@ test("บนจอสัมผัสต้องแตะค้างก่อ�
       type,
       touchPoints: type === "touchEnd" ? [] : [{ x, y }],
     });
-  const third = await centerOf(page, "สาม");
-  const first = await centerOf(page, "หนึ่ง");
+  const swiped = await centerOf(page, "สาม");
 
-  await touch("touchStart", third.x, third.y);
-  await touch("touchMove", third.x, third.y - 60);
+  await touch("touchStart", swiped.x, swiped.y);
+  await touch("touchMove", swiped.x, swiped.y - 60);
   await page.waitForTimeout(500);
   await expect(page.locator(".board-ghost")).toHaveCount(0);
   await touch("touchEnd");
   await expect(titles(page, "รอทำ")).toHaveText(["หนึ่ง", "สอง", "สาม"]);
 
+  // การปัดเลื่อนจอไปแล้ว จึงวัดตำแหน่งใหม่
+  const third = await centerOf(page, "สาม");
+  const first = await centerOf(page, "หนึ่ง");
   await touch("touchStart", third.x, third.y);
   await expect(page.locator(".board-ghost")).toBeVisible();
   for (let step = 1; step <= 5; step++) {

@@ -7,22 +7,12 @@ import {
   findOpenSprint,
   findSprint,
   listOpenSprints,
+  readToday,
   type Sprint,
   type SprintFields,
   SprintRejectedError,
 } from "./sprints.ts";
 import type { OrgContext } from "./with-org.ts";
-
-/** วันนี้ตามเขตเวลาขององค์กร อ่านหลังได้ล็อก คำสั่งที่รอข้ามเที่ยงคืนจึงได้วันใหม่ */
-async function readToday({ client, orgId }: OrgContext): Promise<string> {
-  const { rows } = await client.query<{ today: string }>(
-    `SELECT (statement_timestamp() AT TIME ZONE time_zone)::date::text AS today
-     FROM public.organizations WHERE id = $1`,
-    [orgId],
-  );
-  if (!rows[0]) throw new Error("อ่านเขตเวลาขององค์กรไม่ได้");
-  return rows[0].today;
-}
 
 export type CreateSprintResult =
   { result: "created" | "existing" | "idempotency_mismatch"; sprint: Sprint } | { result: "limit" };

@@ -8,7 +8,7 @@ import { joinOrg, newOrgId, signIn, type TestUser } from "../support/accounts.ts
 import { createTestApp } from "../support/app.ts";
 import { Browser } from "../support/browser.ts";
 import { whileLocked } from "../support/locks.ts";
-import { addCard, newProject } from "../support/projects.ts";
+import { addCard, newProject, putOnBoard } from "../support/projects.ts";
 
 const ORIGIN = "http://localhost:3000";
 const { appUrl, migrateUrl } = inject("database");
@@ -69,10 +69,12 @@ const cardOf = async (response: Response) => {
   return (await json<{ card: Card }>(response)).card;
 };
 const getCard = async (number: number) => cardOf(await read(`/cards/${number}`));
-const board = async (target?: Target) =>
-  json<{ cards: Listed[]; done: { total: number; next_cursor: string | null } }>(
+const board = async (target: Target = {}) => {
+  await putOnBoard(db, target.project ?? projectId);
+  return json<{ cards: Listed[]; done: { total: number; next_cursor: string | null } }>(
     await read("", target),
   );
+};
 const column = async (status: string) =>
   (await board()).cards.filter((card) => card.status === status).map(({ number }) => number);
 
@@ -530,6 +532,7 @@ test("ลบแล้วหายจากทุกที่ กู้คืน�
   const [a] = await addSubtasks(1, ["ก", "ข"]);
   await tick(1, a);
   await move([1], "todo", 2);
+  await putOnBoard(db, projectId);
   const before = await getCard(1);
   expect((await act("delete_card", { card: 1 })).status).toBe(204);
   expect(await column("todo")).toEqual([2, 3]);
