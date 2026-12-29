@@ -2,7 +2,7 @@ import type { Org, Project } from "../api.ts";
 import { Link } from "../router.tsx";
 import { Menu } from "./menu.tsx";
 
-type ProjectBarProps = { org?: Org; current?: Project; page?: "board" | "team" };
+type ProjectBarProps = { org?: Org; current?: Project; page?: "board" | "backlog" | "team" };
 
 /** แถวที่สองของแถบบน org ว่างระหว่างโหลด แต่ยังกันที่ไว้ให้หน้าไม่ขยับ */
 export function ProjectBar({ org, current, page }: ProjectBarProps) {
@@ -45,6 +45,12 @@ export function ProjectBar({ org, current, page }: ProjectBarProps) {
             aria-current={page === "board" ? "page" : undefined}
           >
             บอร์ด
+          </Link>
+          <Link
+            href={`/o/${org.id}/p/${current.key}/backlog`}
+            aria-current={page === "backlog" ? "page" : undefined}
+          >
+            Backlog
           </Link>
           <Link
             href={`/o/${org.id}/p/${current.key}/team`}

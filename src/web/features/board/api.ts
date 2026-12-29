@@ -1,5 +1,6 @@
 import type { CardChange } from "../../../domain/card-events.ts";
 import type { CardStatus, CardType, CreatableCardType } from "../../../domain/cards.ts";
+import type { SprintStatus } from "../../../domain/sprints.ts";
 import { describeError, orgPath, type Project, post, RequestError, send } from "../../api.ts";
 
 export type Card = {
@@ -10,22 +11,28 @@ export type Card = {
   assignee_id: string | null;
   subtasks: { total: number; done: number };
 };
+/** ที่อยู่ของการ์ด */
+export type SprintRef = { id: string; name: string; status: SprintStatus };
 export type Subtask = { id: string; title: string; done: boolean };
 export type FullCard = Omit<Card, "subtasks"> & {
   detail: string;
   version: number;
   subtasks: Subtask[];
+  /** null คือ Backlog */
+  sprint: SprintRef | null;
 };
 export type DeletedCard = Card & { deleted_at: string };
 export type BoardMember = { id: string; name: string };
 export type Board = {
   project: Project;
   members: BoardMember[];
+  /** สปรินต์ที่ยังไม่จบ */
+  sprints: SprintRef[];
   cards: Card[];
   /** จำนวนทั้งหมดในช่องเสร็จ และจุดอ่านหน้าถัดไปถ้ายังแสดงไม่ครบ */
   done: { total: number; next_cursor: string | null };
 };
-type CardPage<T> = { cards: T[]; next_cursor: string | null };
+export type CardPage<T> = { cards: T[]; next_cursor: string | null };
 
 export const STATUS_NAMES: Record<CardStatus, string> = {
   todo: "รอทำ",
@@ -40,7 +47,7 @@ export const TYPE_NAMES: Record<CardType, string> = {
 };
 
 // projectId มาจากเซิร์ฟเวอร์เสมอ ห้ามใช้ค่าจาก URL ของหน้า
-const projectPath = (orgId: string, projectId: string, rest = "") =>
+export const projectPath = (orgId: string, projectId: string, rest = "") =>
   orgPath(orgId, `projects/${encodeURIComponent(projectId)}${rest}`);
 
 /** ช่องเสร็จอ่านทีละหน้า donePages คือจำนวนหน้าที่ต้องการแสดง */
@@ -66,17 +73,20 @@ export async function getBoard(
   };
 }
 
-export const getDeletedCards = async (orgId: string, projectId: string, pages: number) => {
-  const first = await readPage<DeletedCard>(orgId, projectId, "deleted=true");
-  const more = await readPages<DeletedCard>(
-    orgId,
-    projectId,
-    "deleted=true",
-    pages - 1,
-    first.next_cursor,
-  );
+export const getDeletedCards = (orgId: string, projectId: string, pages: number) =>
+  readFirstPages<DeletedCard>(orgId, projectId, "deleted=true", pages);
+
+/** อ่านตั้งแต่หน้าแรกตามจำนวนหน้าที่ต้องการแสดง */
+export async function readFirstPages<T extends Card>(
+  orgId: string,
+  projectId: string,
+  query: string,
+  pages: number,
+): Promise<CardPage<T>> {
+  const first = await readPage<T>(orgId, projectId, query);
+  const more = await readPages<T>(orgId, projectId, query, pages - 1, first.next_cursor);
   return { cards: [...first.cards, ...more.cards], next_cursor: more.next_cursor };
-};
+}
 
 const readPage = <T>(orgId: string, projectId: string, query: string) =>
   send<CardPage<T>>(projectPath(orgId, projectId, `/cards?${query}`));
@@ -139,6 +149,9 @@ export function cardCommands(orgId: string, projectId: string) {
       (await act<{ cards: Card[] }>("move_cards", { cards, status, before })).cards,
     assign: async (cards: number[], user: string | null) =>
       (await act<{ cards: Card[] }>("assign_cards", { cards, user })).cards,
+    /** sprint เป็น null คือ Backlog */
+    schedule: async (cards: number[], sprint: string | null) =>
+      (await act<{ cards: Card[] }>("schedule_cards", { cards, sprint })).cards,
     remove: (card: number) => act<null>("delete_card", { card }),
     restore: async (card: number) => (await act<{ card: Card }>("restore_card", { card })).card,
     addSubtasks: (card: number, titles: string[], key: string) =>
@@ -159,7 +172,7 @@ export const renameProject = (orgId: string, projectId: string, name: string) =>
 export const createCard = async (
   orgId: string,
   projectId: string,
-  fields: { title: string; type: CreatableCardType },
+  fields: { title: string; type: CreatableCardType; sprint?: string | null },
   createKey: string,
 ) => {
   const path = projectPath(orgId, projectId, "/actions/create_card");
@@ -187,6 +200,7 @@ export function describeCardFailure(failure: unknown): string {
   if (reason === "card_not_found") {
     return `ไม่พบ ${readCodes(failure).join(", ") || "การ์ดนี้"} ซึ่งอาจถูกลบไปแล้ว ยังไม่มีการ์ดใบไหนเปลี่ยน`;
   }
+  if (reason === "sprint_not_found") return "ไม่พบสปรินต์ที่เลือก ซึ่งอาจถูกลบไปแล้ว เลือกที่อื่น";
   if (reason === "subtask_not_found") return "งานย่อยนี้ถูกลบไปแล้ว";
   if (field === "user") return "คนนี้ไม่ได้อยู่ในองค์กรแล้ว เลือกคนอื่น";
   if (field === "before") return "ลำดับในช่องเพิ่งเปลี่ยนไป เลือกตำแหน่งใหม่อีกครั้ง";
@@ -205,4 +219,11 @@ function readCodes(failure: unknown): string[] {
 export function readFailure(failure: unknown): Detail & { status?: number } {
   if (!(failure instanceof RequestError)) return {};
   return { ...(failure.details as Detail[])[0], status: failure.status };
+}
+
+/** รหัสเมื่อเข้าโปรเจกต์ไม่ได้แล้ว ถ้าแค่ไม่พบสิ่งข้างใน เซิร์ฟเวอร์บอก reason มาด้วย */
+export function readDenied(failure: unknown): 401 | 404 | undefined {
+  const { status, reason } = readFailure(failure);
+  if (status === 401) return status;
+  return status === 404 && !reason ? status : undefined;
 }

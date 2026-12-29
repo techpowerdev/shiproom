@@ -7,10 +7,12 @@ import {
   type CardCommands,
   cardCommands,
   describeCardFailure,
-  readFailure,
+  readDenied,
+  type SprintRef,
   STATUS_NAMES,
 } from "./api.ts";
 import { type DropTarget, placeCard } from "./card-order.ts";
+import { placeName } from "./place-select.tsx";
 
 type BoardCommandOptions = {
   orgId: string;
@@ -63,9 +65,9 @@ export function useBoardCommand(options: BoardCommandOptions) {
       await refresh();
       return true;
     } catch (failure) {
-      const { status, reason } = readFailure(failure);
-      if (status === 401 || (status === 404 && reason !== "card_not_found")) {
-        onDenied(status);
+      const denied = readDenied(failure);
+      if (denied) {
+        onDenied(denied);
         return false;
       }
       setError(describeCardFailure(failure));
@@ -99,6 +101,12 @@ export function useBoardCommand(options: BoardCommandOptions) {
           name
             ? `มอบหมาย ${chosen.length} ใบให้ ${name} แล้ว`
             : `เอาผู้รับผิดชอบออกจาก ${chosen.length} ใบแล้ว`,
+      ),
+    /** ย้ายไปสปรินต์ หรือ Backlog เมื่อ place เป็น null */
+    schedule: (chosen: Card[], place: SprintRef | null) =>
+      run(
+        (commands) => commands.schedule(numbersOf(chosen), place?.id ?? null),
+        () => `ย้าย ${chosen.length} ใบไป ${placeName(place)} แล้ว`,
       ),
     drop: (card: Card, target: DropTarget) => {
       const drop = { number: card.number, target, isSaved: false };

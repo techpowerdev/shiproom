@@ -52,7 +52,8 @@ const removalEvents = async () =>
   (
     await db.query(
       `SELECT p.key, c.number, e.actor_id, e.actor_name, e.detail
-       FROM events e JOIN cards c ON c.id = e.card_id JOIN projects p ON p.id = e.project_id
+       FROM events e JOIN cards c ON (c.org_id, c.project_id, c.id) = (e.org_id, e.project_id, e.card_id)
+       JOIN projects p ON p.id = e.project_id
        WHERE e.org_id = $1 AND e.action = 'card_unassigned' ORDER BY p.key, c.number`,
       [orgId],
     )
