@@ -5,9 +5,9 @@ import { open } from "node:fs/promises";
 import { onExit } from "./clean-up.ts";
 
 // ล็อกด้วย digest เพราะแท็กถูกย้ายได้ รุ่นหลักต้องไม่ต่ำกว่าฐานข้อมูลต้นทาง
-export const POSTGRES_MAJOR = 17;
+export const POSTGRES_MAJOR = 18;
 export const POSTGRES_IMAGE =
-  "postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57";
+  "postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc";
 
 // ส่งต่อเฉพาะค่าที่เครื่องมือต้องใช้ ความลับของขั้นหนึ่งจึงไม่ไปถึงเครื่องมือของอีกขั้น
 const SHARED_ENV = ["PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "HTTPS_PROXY", "NO_PROXY"];
