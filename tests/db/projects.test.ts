@@ -218,3 +218,36 @@ test("บัญชีของแอปอ่านประวัติได�
   expect(seen.rows).toEqual([{ org_id: orgId }]);
   expect((await pool.query("SELECT id FROM events")).rows).toEqual([]);
 });
+
+test("qa/001 หาการ์ดด้วยคีย์เต็มไม่ไล่ทั้งโปรเจกต์ แม้มีหลายองค์กร", async () => {
+  const client = await owner.connect();
+  try {
+    // ANALYZE เห็นแถวของ transaction นี้ แถวและสถิติของคอลัมน์หายตอน ROLLBACK
+    await client.query("BEGIN");
+    await client.query(
+      `CREATE TEMP TABLE many ON COMMIT DROP AS
+         SELECT n, gen_random_uuid() AS org_id, gen_random_uuid() AS project_id
+         FROM generate_series(1, 300) n;
+       INSERT INTO organizations (id, name, created_by, create_key)
+         SELECT m.org_id, 'x', o.created_by, gen_random_uuid()
+         FROM many m, (SELECT created_by FROM organizations WHERE id = '${orgId}') o;
+       INSERT INTO projects (org_id, id, name, key) SELECT org_id, project_id, 'x', 'XX' FROM many;
+       INSERT INTO cards (org_id, project_id, number, type, title, position, create_key, create_hash)
+         SELECT org_id, project_id, c, 'build', 'x', c, c::text, sha256('x')
+         FROM many, generate_series(1, CASE WHEN n = 1 THEN 5000 ELSE 5 END) c;
+       ANALYZE cards;
+       SET LOCAL plan_cache_mode = force_generic_plan;
+       PREPARE find_card (uuid, uuid, uuid) AS
+         SELECT 1 FROM cards WHERE org_id = $1 AND project_id = $2 AND id = $3 FOR KEY SHARE`,
+    );
+    const { rows } = await client.query<{ "QUERY PLAN": string }>(
+      `EXPLAIN (COSTS OFF)
+       EXECUTE find_card (gen_random_uuid(), gen_random_uuid(), gen_random_uuid())`,
+    );
+    expect(rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("cards_pkey");
+  } finally {
+    await client.query("ROLLBACK");
+    await client.query("DEALLOCATE ALL");
+    client.release();
+  }
+});
